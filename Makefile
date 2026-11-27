@@ -1,5 +1,5 @@
 
-V_TB_TOP ?= bresenham_2d
+V_TB_TOP ?= fractional_clock_divider
 
 V_SRC_DIRS += rtl/memories
 V_TEST_DIRS += tb/memories
