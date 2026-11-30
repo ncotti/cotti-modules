@@ -5,7 +5,13 @@ import random
 
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, SimTimeoutError, Timer, with_timeout
+from cocotb.triggers import (
+    FallingEdge,
+    RisingEdge,
+    SimTimeoutError,
+    Timer,
+    with_timeout,
+)
 
 # Input clock period, must be divisible by 4
 CLOCK_T_PS = 4
@@ -54,7 +60,7 @@ async def check_clock_polarity(dut):
     """Checks that, no matter when you changed the div argument, the fast
     and slow clocks share the same polarity."""
     div = int(dut.div.value)
-    pol = int(dut.pol.value)
+    invert_polarity = int(dut.invert_polarity.value)
     if div == 0:
         return
 
@@ -62,15 +68,22 @@ async def check_clock_polarity(dut):
     await Timer(CLOCK_T_PS / 4, "ps")
 
     assert dut.clk_s.value == 1
-    if pol:
-        assert dut.clk_f.value == 1
-    else:
+    if invert_polarity:
         assert dut.clk_f.value == 0
+    else:
+        assert dut.clk_f.value == 1
 
 
 @cocotb.test(timeout_time=10, timeout_unit="us")
 async def test_divider(dut):
     Clock(dut.clk_f, CLOCK_T_PS, "ps").start()
+
+    await FallingEdge(dut.clk_f)
+    dut.div.value = 0
+    dut.rstN.value = 0
+    dut.invert_polarity.value = 0
+    await FallingEdge(dut.clk_f)
+    dut.rstN.value = 1
 
     div_width = int(dut.DIV_WIDTH.value)
     max_div = (2**div_width) - 1
@@ -89,7 +102,7 @@ async def test_divider(dut):
         wait = random.randint(1, 10)
         await Timer(wait, "ps")
         dut.div.value = div
-        dut.pol.value = random.randint(0, 1)
+        dut.invert_polarity.value = random.randint(0, 1)
         await Timer(1, "ps")
         await check_clock_polarity(dut)
         await check_clock_period(dut)
