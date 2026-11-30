@@ -33,9 +33,14 @@ module fractional_clock_divider #(
         div_den_reg != div_den ||
         div_num_reg != div_num;
 
-    assign div_jittered = (clk_s_counter >= div_den_reg  - div_num_reg) ?
-        div_int_reg + 1 : div_int_reg;
-
+    always_comb begin
+        if (internal_rst) begin
+            div_jittered = '0;
+        end else begin
+            div_jittered = (clk_s_counter >= div_den_reg  - div_num_reg) ?
+                div_int_reg + 1 : div_int_reg;
+        end
+    end
 
     always_ff @(posedge clk_f) begin
         if (internal_rst) begin

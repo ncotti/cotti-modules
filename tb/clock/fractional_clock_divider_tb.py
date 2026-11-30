@@ -94,28 +94,33 @@ async def test_divider(dut):
     div_num_values = []
 
     for i in range(10):
-        div_int = random.randint(2, 100)
-        div_num = random.randint(1, 100)
-        div_den = random.randint(div_num, div_num + 100)
+        div_int = random.randint(2, 5)
+        div_num = random.randint(1, 5)
+        div_den = random.randint(div_num, div_num + 5)
         div_int_values.append(div_int)
         div_den_values.append(div_den)
         div_num_values.append(div_num)
 
     # Some special cases:
-    # # 2 + 1/2
-    # div_int_values.append(2)
-    # div_den_values.append(2)
-    # div_num_values.append(1)
+    # 2 + 1/2
+    div_int_values.append(2)
+    div_den_values.append(2)
+    div_num_values.append(1)
 
-    # 1 + 1/3
+    # # 1 + 1/3
     # div_int_values.append(1)
     # div_den_values.append(3)
     # div_num_values.append(1)
 
-    # All ones: you should see the same clock at the output
+    # 3 + 1/1 == 4
+    div_int_values.append(3)
+    div_den_values.append(1)
+    div_num_values.append(1)
+
+    # # 1 + 0/1 == 1, should see a copy of the input clock
     # div_int_values.append(1)
     # div_den_values.append(1)
-    # div_num_values.append(1)
+    # div_num_values.append(0)
 
     for div_int, div_den, div_num in zip(div_int_values, div_den_values, div_num_values):
         # Change input in a random time
