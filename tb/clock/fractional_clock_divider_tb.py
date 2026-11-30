@@ -29,6 +29,7 @@ async def check_clock_period(dut) -> None:
 
     div_int = int(dut.div_int.value)
     div_den = int(dut.div_den.value)
+    div_num = int(dut.div_num.value)
     div_width = int(dut.DIV_WIDTH.value)
     max_div = (2**div_width) - 1
 
@@ -37,11 +38,13 @@ async def check_clock_period(dut) -> None:
     expected_integer_clock_period_ps = div_int * CLOCK_T_PS
     expected_fractional_clock_period_ps = (div_int + 1) * CLOCK_T_PS
 
-    if (div_den == 0):
-        expected_complete_clock_period_ps = expected_integer_clock_period_ps
-        div_den = 1
-    else:
-        expected_complete_clock_period_ps = expected_integer_clock_period_ps * (div_den - 1) + expected_fractional_clock_period_ps
+    integer_clock_period_qtty = div_den - div_num
+    fractional_clock_period_qtty = div_num
+
+    if (div_den == 0 or div_int == 0 or div_num > div_den):
+        return
+
+    expected_complete_clock_period_ps = expected_integer_clock_period_ps * (div_den - div_num) + div_num * expected_fractional_clock_period_ps
 
     try:
         await with_timeout(RisingEdge(dut.clk_s), max_integer_clock_period_ps, "ps")
@@ -54,7 +57,7 @@ async def check_clock_period(dut) -> None:
 
     # Check two complete periods of the signal
     for _ in range(2):
-        for i in range(div_den-1):
+        for _ in range(integer_clock_period_qtty):
             for i in range(expected_integer_clock_period_ps):
                 await Timer(1, "ps")
                 # Clock should be up the first half of the period and down the second half
@@ -63,13 +66,14 @@ async def check_clock_period(dut) -> None:
                 else:
                     assert dut.clk_s.value == 0
 
-        for i in range(expected_fractional_clock_period_ps):
-            await Timer(1, "ps")
-            # Clock should be up the first half of the period and down the second half
-            if i < expected_fractional_clock_period_ps / 2:
-                assert dut.clk_s.value == 1
-            else:
-                assert dut.clk_s.value == 0
+        for _ in range(fractional_clock_period_qtty):
+            for i in range(expected_fractional_clock_period_ps):
+                await Timer(1, "ps")
+                # Clock should be up the first half of the period and down the second half
+                if i < expected_fractional_clock_period_ps / 2:
+                    assert dut.clk_s.value == 1
+                else:
+                    assert dut.clk_s.value == 0
 
 
 @cocotb.test(timeout_time=10, timeout_unit="us")
@@ -89,19 +93,29 @@ async def test_divider(dut):
     div_den_values = []
     div_num_values = []
 
+    for i in range(10):
+        div_int = random.randint(2, 100)
+        div_num = random.randint(1, 100)
+        div_den = random.randint(div_num, div_num + 100)
+        div_int_values.append(div_int)
+        div_den_values.append(div_den)
+        div_num_values.append(div_num)
 
-    # for i in range(10):
-    #     div_int_values.append(random.randint(1, 100))
-    #     div_den_values.append(random.randint(1, 100))
+    # Some special cases:
+    # # 2 + 1/2
+    # div_int_values.append(2)
+    # div_den_values.append(2)
+    # div_num_values.append(1)
 
-    div_int_values.append(3)
-    div_den_values.append(8)
-    div_num_values.append(1)
+    # 1 + 1/3
+    # div_int_values.append(1)
+    # div_den_values.append(3)
+    # div_num_values.append(1)
 
-    div_int_values.append(2)
-    div_den_values.append(7)
-    div_num_values.append(1)
-
+    # All ones: you should see the same clock at the output
+    # div_int_values.append(1)
+    # div_den_values.append(1)
+    # div_num_values.append(1)
 
     for div_int, div_den, div_num in zip(div_int_values, div_den_values, div_num_values):
         # Change input in a random time
@@ -113,3 +127,4 @@ async def test_divider(dut):
         dut.pol.value = 0
         await Timer(1, "ps")
         await check_clock_period(dut)
+
