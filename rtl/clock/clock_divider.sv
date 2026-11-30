@@ -41,7 +41,7 @@ module clock_divider #(
         (div == '0));
 
     always_ff @(posedge clk_f, negedge clk_f) begin
-        if (!rstN || div == 0 ) begin
+        if (!rstN || div == 0) begin
             counter <= '1;
             clk_s <= 1'b0;
             real_div_reg <= real_div;

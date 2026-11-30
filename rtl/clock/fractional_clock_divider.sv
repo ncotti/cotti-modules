@@ -5,8 +5,8 @@
 
 /// @brief
 module fractional_clock_divider #(
-    parameter int DIV_WIDTH=16
-)(
+    parameter int DIV_WIDTH = 16
+) (
     input logic clk_f,
     input logic rstN,
     input logic [DIV_WIDTH-1:0] div_int,
@@ -25,10 +25,7 @@ module fractional_clock_divider #(
     logic hard_reset, clock_change;
     logic clk_s_prev;
 
-    assign hard_reset = !rstN ||
-        div_int_reg == 0 ||
-        div_den_reg == 0 ||
-        div_num_reg > div_den_reg;
+    assign hard_reset = !rstN || div_int_reg == 0 || div_den_reg == 0 || div_num_reg > div_den_reg;
 
     assign clock_change = div_int_reg != div_int ||
         div_den_reg != div_den ||
@@ -49,7 +46,7 @@ module fractional_clock_divider #(
             div_int_reg <= div_int_reg;
             div_den_reg <= div_den_reg;
             div_num_reg <= div_num_reg;
-            clk_s_prev <= clk_s;
+            clk_s_prev  <= clk_s;
 
             if ((clk_s & ~clk_s_prev) || (div_jittered == 1)) begin
                 if (clk_s_counter == div_den_reg - 1) begin
@@ -68,7 +65,9 @@ module fractional_clock_divider #(
         end
     end
 
-    clock_divider #(.DIV_WIDTH(DIV_WIDTH)) clock_divider_i (
+    clock_divider #(
+        .DIV_WIDTH(DIV_WIDTH)
+    ) clock_divider_i (
         .clk_f(clk_f),
         .rstN(!hard_reset),
         .div(div_jittered),

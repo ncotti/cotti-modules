@@ -12,6 +12,7 @@ CLOCK_T_PS = 4
 
 assert CLOCK_T_PS % 4 == 0
 
+
 async def check_clock_period(dut) -> int:
     """Checks the clock divider and asserts that the output clock has the right freq.
 
@@ -41,7 +42,7 @@ async def check_clock_period(dut) -> int:
     integer_clock_period_qtty = div_den - div_num
     fractional_clock_period_qtty = div_num
 
-    if (div_den == 0 or div_int == 0 or div_num > div_den):
+    if div_den == 0 or div_int == 0 or div_num > div_den:
         return
 
     try:
@@ -73,7 +74,10 @@ async def check_clock_period(dut) -> int:
                 else:
                     assert dut.clk_s.value == 0
 
-    expected_complete_clock_period_ps = expected_integer_clock_period_ps * (div_den - div_num) + div_num * expected_fractional_clock_period_ps
+    expected_complete_clock_period_ps = (
+        expected_integer_clock_period_ps * (div_den - div_num)
+        + div_num * expected_fractional_clock_period_ps
+    )
     return expected_complete_clock_period_ps
 
 
@@ -103,7 +107,7 @@ async def test_divider(dut):
     #     div_num_values.append(div_num)
 
     # Some special cases:
-    2 + 1/2
+    2 + 1 / 2
     div_int_values.append(2)
     div_den_values.append(2)
     div_num_values.append(1)
@@ -134,4 +138,3 @@ async def test_divider(dut):
         dut.pol.value = 0
         await Timer(expected_clock_period - wait, "ps")
         expected_clock_period = await check_clock_period(dut)
-
