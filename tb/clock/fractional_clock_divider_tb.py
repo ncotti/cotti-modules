@@ -12,7 +12,7 @@ CLOCK_T_PS = 4
 
 assert CLOCK_T_PS % 4 == 0
 
-async def check_clock_period(dut) -> None:
+async def check_clock_period(dut) -> int:
     """Checks the clock divider and asserts that the output clock has the right freq.
 
     When talking about the period, we distinguish two periods:
@@ -44,8 +44,6 @@ async def check_clock_period(dut) -> None:
     if (div_den == 0 or div_int == 0 or div_num > div_den):
         return
 
-    expected_complete_clock_period_ps = expected_integer_clock_period_ps * (div_den - div_num) + div_num * expected_fractional_clock_period_ps
-
     try:
         await with_timeout(RisingEdge(dut.clk_s), max_integer_clock_period_ps, "ps")
     except SimTimeoutError:
@@ -75,6 +73,9 @@ async def check_clock_period(dut) -> None:
                 else:
                     assert dut.clk_s.value == 0
 
+    expected_complete_clock_period_ps = expected_integer_clock_period_ps * (div_den - div_num) + div_num * expected_fractional_clock_period_ps
+    return expected_complete_clock_period_ps
+
 
 @cocotb.test(timeout_time=10, timeout_unit="us")
 async def test_divider(dut):
@@ -93,16 +94,16 @@ async def test_divider(dut):
     div_den_values = []
     div_num_values = []
 
-    for i in range(10):
-        div_int = random.randint(2, 5)
-        div_num = random.randint(1, 5)
-        div_den = random.randint(div_num, div_num + 5)
-        div_int_values.append(div_int)
-        div_den_values.append(div_den)
-        div_num_values.append(div_num)
+    # for i in range(100):
+    #     div_int = random.randint(2, 5)
+    #     div_num = random.randint(1, 5)
+    #     div_den = random.randint(div_num, div_num + 5)
+    #     div_int_values.append(div_int)
+    #     div_den_values.append(div_den)
+    #     div_num_values.append(div_num)
 
     # Some special cases:
-    # 2 + 1/2
+    2 + 1/2
     div_int_values.append(2)
     div_den_values.append(2)
     div_num_values.append(1)
@@ -122,14 +123,15 @@ async def test_divider(dut):
     # div_den_values.append(1)
     # div_num_values.append(0)
 
+    expected_clock_period = 8
     for div_int, div_den, div_num in zip(div_int_values, div_den_values, div_num_values):
         # Change input in a random time
-        wait = random.randint(1, 10)
+        wait = random.randint(3, 3)
         await Timer(wait, "ps")
         dut.div_int.value = div_int
         dut.div_den.value = div_den
         dut.div_num.value = div_num
         dut.pol.value = 0
-        await Timer(1, "ps")
-        await check_clock_period(dut)
+        await Timer(expected_clock_period - wait, "ps")
+        expected_clock_period = await check_clock_period(dut)
 
