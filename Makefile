@@ -7,8 +7,8 @@ V_TEST_DIRS += tb/memories
 V_SRC_DIRS += rtl/fifos
 V_TEST_DIRS += tb/fifos
 
-# V_SRC_DIRS += rtl/uart
-# V_INC_DIRS += rtl/uart
+V_SRC_DIRS += rtl/uart
+V_INC_DIRS += rtl/uart
 
 V_SRC_DIRS += rtl/clock
 V_TEST_DIRS += tb/clock
