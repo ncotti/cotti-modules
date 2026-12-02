@@ -29,7 +29,8 @@ from cotti_uvm import (
 
 RAM = []
 LAST_RAM_VALUE = 0
-LAST_RAM_WRITE_TIMESTAMP = 0
+LAST_READ_TIMESTAMP = 0
+LAST_WRITE_TIMESTAMP = 0
 
 
 class RamItem(Item):
@@ -54,16 +55,14 @@ def golden_ref(item: RamItem) -> int:
     To simulate the read and write clocks, write operations have a read
     address of "-1", which tells the model to "output the last read value".
     """
-    global RAM, LAST_RAM_VALUE, LAST_RAM_WRITE_TIMESTAMP
+    global RAM, LAST_RAM_VALUE, LAST_READ_TIMESTAMP, LAST_WRITE_TIMESTAMP
 
-    if (item.raddr >= 0):
-        rdata = RAM[item.raddr]
-        LAST_RAM_VALUE = rdata
-    else:
-        rdata = LAST_RAM_VALUE
+    rclk_t = config_db_get("RCLK_T")
+    wclk_t = config_db_get("WCLK_T")
 
+    wdata = 0
     if item.we != 0:
-        LAST_RAM_WRITE_TIMESTAMP = item.timestamp
+        LAST_WRITE_TIMESTAMP = int(item.timestamp / wclk_t) * wclk_t
         data_width = config_db_get("DATA_WIDTH")
         data_lane_width = config_db_get("DATA_LANE_WIDTH")
         we_bits = int(data_width / data_lane_width)
@@ -80,17 +79,28 @@ def golden_ref(item: RamItem) -> int:
             if item.we & (1 << i) != 0:
                 wdata &= ~(mask << (i * data_lane_width))
                 wdata |= item.wdata & (mask << (i * data_lane_width))
+
+    # Only update the read value if at least one full read clock cycle has passed
+    if (item.timestamp - LAST_READ_TIMESTAMP > rclk_t):
+        LAST_READ_TIMESTAMP = int(item.timestamp / rclk_t) * rclk_t
+
+        if (item.raddr == item.waddr and item.we != 0 and LAST_WRITE_TIMESTAMP < LAST_READ_TIMESTAMP):
+            rdata = wdata
+        else:
+            rdata = RAM[item.raddr]
+        LAST_RAM_VALUE = rdata
+        print(f"{item.timestamp}, {LAST_READ_TIMESTAMP}, {LAST_WRITE_TIMESTAMP}, {wdata}")
+    else:
+        rdata = LAST_RAM_VALUE
+
+    if item.we != 0:
         RAM[item.waddr] = wdata
+
     return rdata
 
 
 class RamBfm(Bfm):
     async def reset(self):
-        global RAM
-        Clock(cocotb.top.wclk, 2, "ns").start()
-        #await Timer(1, "ns")
-        Clock(cocotb.top.rclk, 2, "ns").start()
-
         await FallingEdge(self.dut.rclk)
         self.dut.raddr.value = 0
         await FallingEdge(self.dut.rclk)
@@ -107,6 +117,11 @@ class RamBfm(Bfm):
         self.dut.wdata.value = 0
 
     def on_start(self):
+        Clock(cocotb.top.rclk, 2, "ns").start()
+        Clock(cocotb.top.wclk, 3, "ns").start()
+
+        config_db_set("RCLK_T", 2)
+        config_db_set("WCLK_T", 3)
 
         self.data_width = int(self.dut.DATA_WIDTH.value)
         config_db_set("DATA_WIDTH", self.data_width)
@@ -176,6 +191,7 @@ class RamBfm(Bfm):
             waddr = int(self.dut.waddr.value)
             we = int(self.dut.we.value)
             wdata = int(self.dut.wdata.value)
+            raddr = int(self.dut.raddr.value)
             if (
                 (we > 0) and (
                 (prev_waddr != waddr)
@@ -183,7 +199,7 @@ class RamBfm(Bfm):
                 or (prev_wdata != wdata))
             ):
                 item = RamItem(
-                    raddr=-1,
+                    raddr=raddr,
                     waddr=waddr,
                     we=we,
                     wdata=wdata,
