@@ -11,7 +11,7 @@ import pyuvm
 from cocotb.simtime import get_sim_time
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
-from cocotb.triggers import FallingEdge, First
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     Coverage,
@@ -48,11 +48,17 @@ class RamItem(Item):
 
 
 def golden_ref(items: RamItem | list[RamItem]) -> int:
-    """RAM golden reference model."""
+    """RAM golden reference model.
+
+    This model assumes that all signals are sampled at the falling edge of
+    their respective clocks.
+
+    Operations that happen at the falling edge of the "wclk" have a "we != 0",
+    while operations at the falling edge of "rclk" have "we == 0"
+    """
     global RAM, LAST_RAM_DATA, LAST_READ_TIMESTAMP
 
     rclk_t = config_db_get("RCLK_T")
-    wclk_t = config_db_get("WCLK_T")
 
     if (not isinstance(items, list)):
         items = [items]
@@ -78,26 +84,17 @@ def golden_ref(items: RamItem | list[RamItem]) -> int:
 
             RAM_DIRTY[item.waddr] = wdata
 
-            rising_edge_timestamp = item.timestamp_ns - wclk_t / 2
-            current_timestamp = item.timestamp_ns
-
-        else:
-            rising_edge_timestamp = item.timestamp_ns - rclk_t / 2
-            current_timestamp = item.timestamp_ns
-
-        # If the current operation happens before the next reading cycle, this
-        # means that this value should be available for reading.
-        if (rising_edge_timestamp < LAST_READ_TIMESTAMP + rclk_t):
+        # If the current operation happens before the next reading cycle, it
+        # means that the values written should be available for reading.
+        if (item.timestamp_ns < LAST_READ_TIMESTAMP + rclk_t):
             RAM = RAM_DIRTY.copy()
 
         # If this operation is happening after the previous reading
         # rising edge, then update the reader's output
-        if (current_timestamp > LAST_READ_TIMESTAMP + rclk_t):
+        if (item.timestamp_ns > LAST_READ_TIMESTAMP + rclk_t):
             LAST_READ_TIMESTAMP = int(items[0].timestamp_ns / rclk_t) * rclk_t
             LAST_RAM_DATA = RAM[items[0].raddr]
 
-
-    print(f"{items[0].timestamp_ns}, {LAST_READ_TIMESTAMP}")
     return LAST_RAM_DATA
 
 
@@ -121,9 +118,6 @@ class RamBfm(Bfm):
     def on_start(self):
         rclk_t = random.randint(2, 24)
         wclk_t = random.randint(2, 24)
-
-        rclk_t = 7
-        wclk_t = 5
 
         Clock(cocotb.top.rclk, rclk_t, "ns").start()
         Clock(cocotb.top.wclk, wclk_t, "ns").start()
@@ -176,7 +170,8 @@ class RamBfm(Bfm):
         should be performed.
         """
         while True:
-            await FallingEdge(self.dut.rclk)
+            await RisingEdge(self.dut.rclk)
+            await Timer(1, "ps")
             raddr = int(self.dut.raddr.value)
             item = RamItem(
                 raddr=raddr,
@@ -196,7 +191,8 @@ class RamBfm(Bfm):
         prev_we = -1
         prev_wdata = -1
         while True:
-            await FallingEdge(self.dut.wclk)
+            await RisingEdge(self.dut.wclk)
+            await Timer(1, "ps")
             waddr = int(self.dut.waddr.value)
             we = int(self.dut.we.value)
             wdata = int(self.dut.wdata.value)
@@ -222,7 +218,8 @@ class RamBfm(Bfm):
     async def output_monitor(self):
         """Read port output monitor"""
         while True:
-            await FallingEdge(self.dut.rclk)
+            await RisingEdge(self.dut.rclk)
+            await Timer(1, "ps")
             rdata = int(self.dut.rdata.value)
             self.output_monitor_queue.put_nowait(rdata)
 
@@ -232,7 +229,8 @@ class RamBfm(Bfm):
         prev_we = -1
         prev_wdata = -1
         while True:
-            await FallingEdge(self.dut.wclk)
+            await RisingEdge(self.dut.wclk)
+            await Timer(1, "ps")
             waddr = int(self.dut.waddr.value)
             we = int(self.dut.we.value)
             wdata = int(self.dut.wdata.value)
