@@ -11,7 +11,7 @@ import pyuvm
 from cocotb.simtime import get_sim_time
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
-from cocotb.triggers import FallingEdge, First, Timer
+from cocotb.triggers import FallingEdge, First
 from cotti_uvm import (
     Bfm,
     Coverage,
@@ -28,15 +28,13 @@ from cotti_uvm import (
 ###? DATA_WIDTH=15 DATA_LANE_WIDTH=5 ADDR_WIDTH_WORDS=4
 
 RAM = []
-LAST_RAM_VALUE = 0
+RAM_DIRTY = []
 LAST_READ_TIMESTAMP = 0
-LAST_WRITE_TIMESTAMP = 0
-
+LAST_RAM_DATA = 0
 
 class RamItem(Item):
     def __init__(self, raddr: int, waddr: int, we: int, wdata: int):
         super().__init__()
-        self.timestamp = get_sim_time("ns")
         self.raddr = raddr
         self.waddr = waddr
         self.we = we
@@ -46,57 +44,61 @@ class RamItem(Item):
         return (self.addr == other.addr) and (self.we == other.we) and (self.wdata == other.wdata)
 
     def __str__(self) -> str:
-        return f"Timestamp: {self.timestamp}ns. raddr: {self.raddr}; waddr: {self.waddr}; we: {self.we}; wdata: {self.wdata}"
+        return f"Timestamp: {self.timestamp_ns}ns. raddr: {self.raddr}; waddr: {self.waddr}; we: {self.we}; wdata: {self.wdata}"
 
 
-def golden_ref(item: RamItem) -> int:
-    """RAM golden reference model.
-
-    To simulate the read and write clocks, write operations have a read
-    address of "-1", which tells the model to "output the last read value".
-    """
-    global RAM, LAST_RAM_VALUE, LAST_READ_TIMESTAMP, LAST_WRITE_TIMESTAMP
+def golden_ref(items: RamItem | list[RamItem]) -> int:
+    """RAM golden reference model."""
+    global RAM, LAST_RAM_DATA, LAST_READ_TIMESTAMP
 
     rclk_t = config_db_get("RCLK_T")
     wclk_t = config_db_get("WCLK_T")
 
-    wdata = 0
-    if item.we != 0:
-        LAST_WRITE_TIMESTAMP = int(item.timestamp / wclk_t) * wclk_t
-        data_width = config_db_get("DATA_WIDTH")
-        data_lane_width = config_db_get("DATA_LANE_WIDTH")
-        we_bits = int(data_width / data_lane_width)
+    if (not isinstance(items, list)):
+        items = [items]
 
-        # The operation performed here is to only write on the corresponding
-        # data lane.
-        # E.g., for DATA_WIDTH = 8 && DATA_LANE_WIDTH = 4:
-        # 0bxxxxxxxx    mask would be 2**4 -1 = 15  =0b1111
-        # 0bxxxxyyyy    Write first lane (if we = 0bx1)
-        # 0byyyyxxxx    Write second lane (if we = 0b1x)
-        wdata = RAM[item.waddr]
-        mask = (2**data_lane_width) - 1
-        for i in range(we_bits):
-            if item.we & (1 << i) != 0:
-                wdata &= ~(mask << (i * data_lane_width))
-                wdata |= item.wdata & (mask << (i * data_lane_width))
+    for item in items:
+        if item.we != 0:
+            data_width = config_db_get("DATA_WIDTH")
+            data_lane_width = config_db_get("DATA_LANE_WIDTH")
+            we_bits = int(data_width / data_lane_width)
 
-    # Only update the read value if at least one full read clock cycle has passed
-    if (item.timestamp - LAST_READ_TIMESTAMP > rclk_t):
-        LAST_READ_TIMESTAMP = int(item.timestamp / rclk_t) * rclk_t
+            # The operation performed here is to only write on the corresponding
+            # data lane.
+            # E.g., for DATA_WIDTH = 8 && DATA_LANE_WIDTH = 4:
+            # 0bxxxxxxxx    mask would be 2**4 -1 = 15  =0b1111
+            # 0bxxxxyyyy    Write first lane (if we = 0bx1)
+            # 0byyyyxxxx    Write second lane (if we = 0b1x)
+            wdata = RAM_DIRTY[item.waddr]
+            mask = (2**data_lane_width) - 1
+            for i in range(we_bits):
+                if item.we & (1 << i) != 0:
+                    wdata &= ~(mask << (i * data_lane_width))
+                    wdata |= item.wdata & (mask << (i * data_lane_width))
 
-        if (item.raddr == item.waddr and item.we != 0 and LAST_WRITE_TIMESTAMP < LAST_READ_TIMESTAMP):
-            rdata = wdata
+            RAM_DIRTY[item.waddr] = wdata
+
+            rising_edge_timestamp = item.timestamp_ns - wclk_t / 2
+            current_timestamp = item.timestamp_ns
+
         else:
-            rdata = RAM[item.raddr]
-        LAST_RAM_VALUE = rdata
-        print(f"{item.timestamp}, {LAST_READ_TIMESTAMP}, {LAST_WRITE_TIMESTAMP}, {wdata}")
-    else:
-        rdata = LAST_RAM_VALUE
+            rising_edge_timestamp = item.timestamp_ns - rclk_t / 2
+            current_timestamp = item.timestamp_ns
 
-    if item.we != 0:
-        RAM[item.waddr] = wdata
+        # If the current operation happens before the next reading cycle, this
+        # means that this value should be available for reading.
+        if (rising_edge_timestamp < LAST_READ_TIMESTAMP + rclk_t):
+            RAM = RAM_DIRTY.copy()
 
-    return rdata
+        # If this operation is happening after the previous reading
+        # rising edge, then update the reader's output
+        if (current_timestamp > LAST_READ_TIMESTAMP + rclk_t):
+            LAST_READ_TIMESTAMP = int(items[0].timestamp_ns / rclk_t) * rclk_t
+            LAST_RAM_DATA = RAM[items[0].raddr]
+
+
+    print(f"{items[0].timestamp_ns}, {LAST_READ_TIMESTAMP}")
+    return LAST_RAM_DATA
 
 
 class RamBfm(Bfm):
@@ -117,11 +119,17 @@ class RamBfm(Bfm):
         self.dut.wdata.value = 0
 
     def on_start(self):
-        Clock(cocotb.top.rclk, 2, "ns").start()
-        Clock(cocotb.top.wclk, 3, "ns").start()
+        rclk_t = random.randint(2, 24)
+        wclk_t = random.randint(2, 24)
 
-        config_db_set("RCLK_T", 2)
-        config_db_set("WCLK_T", 3)
+        rclk_t = 7
+        wclk_t = 5
+
+        Clock(cocotb.top.rclk, rclk_t, "ns").start()
+        Clock(cocotb.top.wclk, wclk_t, "ns").start()
+
+        config_db_set("RCLK_T", rclk_t)
+        config_db_set("WCLK_T", wclk_t)
 
         self.data_width = int(self.dut.DATA_WIDTH.value)
         config_db_set("DATA_WIDTH", self.data_width)
@@ -136,9 +144,11 @@ class RamBfm(Bfm):
         config_db_set("MAX_WE", self.max_we)
 
         # Set all values to random values before starting
-        global RAM
+        global RAM, RAM_DIRTY
         for _ in range(self.size):
             RAM.append(0)
+
+        RAM_DIRTY = RAM.copy()
 
     async def input_driver(self):
         self.dut.raddr.value = 0
@@ -149,7 +159,6 @@ class RamBfm(Bfm):
             await First(FallingEdge(self.dut.wclk), FallingEdge(self.dut.rclk))
             try:
                 item = self.input_driver_queue.get_nowait()
-
                 if (self.dut.wclk.value == 0):
                     self.dut.waddr.value = item.waddr
                     self.dut.we.value = item.we
@@ -320,7 +329,7 @@ class RamSequence(Sequence):
     def items(self) -> list[RamItem]:
         out = []
 
-        for _ in range(self.ram_size * 4):
+        for _ in range(self.ram_size * 4 + 20):
             item = RamItem(
                 raddr=random.randint(0, self.ram_size - 1),
                 waddr=random.randint(0, self.ram_size - 1),
@@ -339,3 +348,4 @@ class Test(Tester):
     coverage = RamCoverage
     end_delay_ns = 20
     log_level = logging.DEBUG
+
