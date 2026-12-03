@@ -22,7 +22,7 @@ module cdc_fast_to_slow#(
     output logic [WIDTH-1:0] data_s
 );
 
-timeunit 1ns; timeprecision 1ns;
+timeunit 1ns; timeprecision 1ps;
 
 localparam int DivWidth = $clog2(DIV-1);
 

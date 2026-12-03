@@ -13,7 +13,7 @@ module uart_tx (
     output logic txd
 );
 
-timeunit 1ns; timeprecision 1ns;
+timeunit 1ns; timeprecision 1ps;
 
 import uart_h::*;
 

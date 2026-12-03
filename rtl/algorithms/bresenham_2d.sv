@@ -57,7 +57,7 @@ module bresenham_2d #(
 
     import bresenham_h::*;
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     logic signed [WIDTH-1:0] x1_reg;
     logic signed [WIDTH-1:0] y1_reg;

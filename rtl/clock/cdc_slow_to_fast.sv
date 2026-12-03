@@ -13,7 +13,7 @@ module cdc_slow_to_fast #(
     output logic [WIDTH-1:0] data_f
 );
 
-timeunit 1ns; timeprecision 1ns;
+timeunit 1ns; timeprecision 1ps;
 
 logic [WIDTH-1:0] data_metastable;
 

@@ -49,7 +49,7 @@ module ram_simple_dual_port #(
     output logic [DATA_WIDTH-1:0] rdata
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     initial begin
         assert ((DATA_WIDTH % DATA_LANE_WIDTH) == 0)

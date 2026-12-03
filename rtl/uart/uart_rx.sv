@@ -13,7 +13,7 @@ module uart_rx(
 
 import uart_h::*;
 
-timeunit 1ns; timeprecision 1ns;
+timeunit 1ns; timeprecision 1ps;
 
 uart_st_t st, next_st;
 

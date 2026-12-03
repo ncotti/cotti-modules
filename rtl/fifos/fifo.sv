@@ -41,7 +41,7 @@ module fifo #(
     output logic [$clog2(SIZE_WORDS+1)-1:0] num
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     localparam int NumWidth = $clog2(SIZE_WORDS + 1);
     localparam int MemWidth = (SIZE_WORDS > 1) ? $clog2(SIZE_WORDS) : 1;
@@ -66,7 +66,8 @@ module fifo #(
         .DATA_LANE_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH_WORDS(MemWidth)
     ) ram_i (
-        .clk(clk),
+        .rclk(clk),
+        .wclk(clk),
         .raddr(read_pointer),
         .waddr(write_pointer),
         .we(we),

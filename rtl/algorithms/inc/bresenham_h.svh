@@ -5,7 +5,7 @@
 
 package bresenham_h;
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     /// @brief The X-Y plane can be separated in 8 planes based on the properties
     /// of dx and dy:
