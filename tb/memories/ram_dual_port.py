@@ -32,8 +32,9 @@ LAST_WRITE_TIMESTAMP = 0
 LAST_RAM_RDATA = 0
 LAST_RAM_WDATA = 0
 
+
 class RamItem(Item):
-    def __init__(self, raddr: int, waddr: int, we: int, wdata: int, is_write = False):
+    def __init__(self, raddr: int, waddr: int, we: int, wdata: int, is_write=False):
         super().__init__()
         self.raddr = raddr
         self.waddr = waddr
@@ -62,16 +63,15 @@ def golden_ref(items: RamItem | list[RamItem]) -> int:
     rclk_t = config_db_get("RCLK_T")
     wclk_t = config_db_get("WCLK_T")
 
-    if (not isinstance(items, list)):
+    if not isinstance(items, list):
         items = [items]
 
     for item in items:
-        if (item.is_write and item.timestamp_ns > LAST_WRITE_TIMESTAMP + wclk_t):
+        if item.is_write and item.timestamp_ns > LAST_WRITE_TIMESTAMP + wclk_t:
             # If this operation is happening after the previous writing
             # rising edge, then update the reader's output
             LAST_WRITE_TIMESTAMP = int(item.timestamp_ns / wclk_t) * wclk_t
             LAST_RAM_WDATA = RAM_DIRTY[item.waddr]
-
 
         if item.we != 0:
             data_width = config_db_get("DATA_WIDTH")
@@ -96,16 +96,14 @@ def golden_ref(items: RamItem | list[RamItem]) -> int:
         # If the current operation happens before the next reading cycle, it
         # means that the values written should be available for reading.
         print(f"{item.timestamp_ns} {LAST_READ_TIMESTAMP}")
-        if (items[0].timestamp_ns < LAST_READ_TIMESTAMP + rclk_t):
+        if items[0].timestamp_ns < LAST_READ_TIMESTAMP + rclk_t:
             RAM = RAM_DIRTY.copy()
 
         # If this operation is happening after the previous reading
         # rising edge, then update the reader's output
-        if (item.timestamp_ns > LAST_READ_TIMESTAMP + rclk_t):
+        if item.timestamp_ns > LAST_READ_TIMESTAMP + rclk_t:
             LAST_READ_TIMESTAMP = int(items[0].timestamp_ns / rclk_t) * rclk_t
             LAST_RAM_RDATA = RAM[items[0].raddr]
-
-    
 
     return (LAST_RAM_RDATA, LAST_RAM_WDATA)
 
@@ -165,12 +163,12 @@ class RamBfm(Bfm):
             await First(FallingEdge(self.dut.wclk), FallingEdge(self.dut.rclk))
             try:
                 item = self.input_driver_queue.get_nowait()
-                if (self.dut.wclk.value == 0):
+                if self.dut.wclk.value == 0:
                     self.dut.waddr.value = item.waddr
                     self.dut.we.value = item.we
                     self.dut.wdata.value = item.wdata
 
-                if (self.dut.rclk.value == 0):
+                if self.dut.rclk.value == 0:
                     self.dut.raddr.value = item.raddr
             except QueueEmpty:
                 pass

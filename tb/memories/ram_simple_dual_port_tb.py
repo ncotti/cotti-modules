@@ -30,6 +30,7 @@ RAM_DIRTY = []
 LAST_READ_TIMESTAMP = 0
 LAST_RAM_DATA = 0
 
+
 class RamItem(Item):
     def __init__(self, raddr: int, waddr: int, we: int, wdata: int):
         super().__init__()
@@ -58,7 +59,7 @@ def golden_ref(items: RamItem | list[RamItem]) -> int:
 
     rclk_t = config_db_get("RCLK_T")
 
-    if (not isinstance(items, list)):
+    if not isinstance(items, list):
         items = [items]
 
     for item in items:
@@ -84,12 +85,12 @@ def golden_ref(items: RamItem | list[RamItem]) -> int:
 
         # If the current operation happens before the next reading cycle, it
         # means that the values written should be available for reading.
-        if (item.timestamp_ns < LAST_READ_TIMESTAMP + rclk_t):
+        if item.timestamp_ns < LAST_READ_TIMESTAMP + rclk_t:
             RAM = RAM_DIRTY.copy()
 
         # If this operation is happening after the previous reading
         # rising edge, then update the reader's output
-        if (item.timestamp_ns > LAST_READ_TIMESTAMP + rclk_t):
+        if item.timestamp_ns > LAST_READ_TIMESTAMP + rclk_t:
             LAST_READ_TIMESTAMP = int(items[0].timestamp_ns / rclk_t) * rclk_t
             LAST_RAM_DATA = RAM[items[0].raddr]
 
@@ -151,12 +152,12 @@ class RamBfm(Bfm):
             await First(FallingEdge(self.dut.wclk), FallingEdge(self.dut.rclk))
             try:
                 item = self.input_driver_queue.get_nowait()
-                if (self.dut.wclk.value == 0):
+                if self.dut.wclk.value == 0:
                     self.dut.waddr.value = item.waddr
                     self.dut.we.value = item.we
                     self.dut.wdata.value = item.wdata
 
-                if (self.dut.rclk.value == 0):
+                if self.dut.rclk.value == 0:
                     self.dut.raddr.value = item.raddr
             except QueueEmpty:
                 pass
@@ -191,12 +192,7 @@ class RamBfm(Bfm):
             we = int(self.dut.we.value)
             wdata = int(self.dut.wdata.value)
             raddr = int(self.dut.raddr.value)
-            if (
-                (we > 0) and (
-                (prev_waddr != waddr)
-                or (prev_we != we)
-                or (prev_wdata != wdata))
-            ):
+            if (we > 0) and ((prev_waddr != waddr) or (prev_we != we) or (prev_wdata != wdata)):
                 item = RamItem(
                     raddr=raddr,
                     waddr=waddr,
@@ -229,12 +225,7 @@ class RamBfm(Bfm):
             we = int(self.dut.we.value)
             wdata = int(self.dut.wdata.value)
             rdata = int(self.dut.rdata.value)
-            if (
-                (we > 0) and (
-                (prev_waddr != waddr)
-                or (prev_we != we)
-                or (prev_wdata != wdata))
-            ):
+            if (we > 0) and ((prev_waddr != waddr) or (prev_we != we) or (prev_wdata != wdata)):
                 self.output_monitor_queue.put_nowait(rdata)
 
             prev_waddr = waddr
@@ -340,4 +331,3 @@ class Test(Tester):
     coverage = RamCoverage
     end_delay_ns = 20
     log_level = logging.INFO
-

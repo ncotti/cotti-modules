@@ -13,16 +13,16 @@ module cdc_slow_to_fast #(
     output logic [WIDTH-1:0] data_f
 );
 
-timeunit 1ns; timeprecision 1ps;
+    timeunit 1ns; timeprecision 1ps;
 
-logic [WIDTH-1:0] data_metastable;
+    logic [WIDTH-1:0] data_metastable;
 
-always_ff @(posedge clk_f) begin
-    // Meta-stable data
-    data_metastable <= data_s;
+    always_ff @(posedge clk_f) begin
+        // Meta-stable data
+        data_metastable <= data_s;
 
-    // Stable data
-    data_f <= data_metastable;
-end
+        // Stable data
+        data_f <= data_metastable;
+    end
 
-endmodule: cdc_slow_to_fast
+endmodule : cdc_slow_to_fast

@@ -83,7 +83,7 @@ module ram_dual_port #(
 
     // Read port
     always_ff @(posedge rclk) begin
-        rdata  <= ram_mem[raddr];
+        rdata <= ram_mem[raddr];
     end
 
 endmodule : ram_dual_port

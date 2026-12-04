@@ -7,6 +7,7 @@ from cocotb.triggers import Timer
 ##? DIV=8 WIDTH=2
 ##? DIV=4 WIDTH=1
 
+
 @cocotb.test()
 async def test_pulses(dut):
     DIV = int(dut.DIV.value)
@@ -15,7 +16,7 @@ async def test_pulses(dut):
     clk_f_period = 12
     clk_s_period = clk_f_period * DIV
 
-    max_data = 2 ** WIDTH - 1
+    max_data = 2**WIDTH - 1
 
     Clock(dut.clk_f, clk_f_period, "ps").start()
 
@@ -23,8 +24,8 @@ async def test_pulses(dut):
     dut.data_f.value = 0
 
     # Slow clock will start out of sync
-    random_delay = random.randint(0, clk_f_period-1)
-    if (random_delay > 0):
+    random_delay = random.randint(0, clk_f_period - 1)
+    if random_delay > 0:
         await Timer(random_delay, "ps")
     Clock(dut.clk_s, clk_s_period, "ps").start()
 
@@ -32,13 +33,11 @@ async def test_pulses(dut):
     dut.rstN_f.value = 1
     await dut.clk_f.falling_edge
 
-
     # Single pulse, with value change in a slow clock period
     prev_data_f_value = 0
     for i in range(10):
-
         data_f = random.randint(0, max_data)
-        while (data_f == prev_data_f_value):
+        while data_f == prev_data_f_value:
             data_f = random.randint(0, max_data)
 
         await dut.clk_f.falling_edge
@@ -48,7 +47,7 @@ async def test_pulses(dut):
         # Because of pulse stretching, this value change should never be seen
         # at the output, because it happens in less time than a slow clock period
         dut.data_f.value = prev_data_f_value
-        if (DIV > 1):
+        if DIV > 1:
             delay = random.randint(1, clk_s_period - 1 - clk_f_period)
             await Timer(delay, "ps")
             dut.data_f.value = data_f
@@ -71,7 +70,7 @@ async def test_pulses(dut):
         await dut.clk_s.rising_edge
 
         data_f = random.randint(0, max_data)
-        while (data_f == prev_data_f_value):
+        while data_f == prev_data_f_value:
             data_f = random.randint(0, max_data)
 
         dut.data_f.value = data_f
@@ -83,7 +82,7 @@ async def test_pulses(dut):
         await Timer(1, "ps")
 
         data_f = random.randint(0, max_data)
-        while (data_f == prev_data_f_value):
+        while data_f == prev_data_f_value:
             data_f = random.randint(0, max_data)
 
         dut.data_f.value = data_f
