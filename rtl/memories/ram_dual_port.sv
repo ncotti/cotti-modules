@@ -6,7 +6,7 @@
 /// The RAM has two ports, one for reading and other for writing, allowing
 /// simultaneous reads and writes.
 ///
-/// It returns both, the value from the read address adn the value from
+/// It returns both, the value from the read address and the value from
 /// the write address, before being overwritten. If possible, you should
 /// prefer using the "ram_simple_dual_port" instead.
 ///
@@ -26,7 +26,8 @@
 /// @param ADDR_WIDTH_WORDS Number of bits addressing the data.
 /// This parameter defines the size of the RAM, as `2^ADDR_WIDTH_WORDS`
 /// **words** will be stored, each word having `DATA_WIDTH` bits.
-/// @param clk Clock signal
+/// @param rclk Read clock signal.
+/// @param wclk Write clock signal.
 /// @param raddr Address to be read.
 /// @param waddr Address to be written.
 /// @param we Write enable. A word is divided into
@@ -40,13 +41,14 @@
 /// @param wdata Data to be written.
 /// @param rdata Data read from `raddr`.
 /// @param rwdata Data read from `waddr`. This value is returned even though
-/// no value were going to be written.
+/// no value were going to be written. It is sync with the `wclk` clock.
 module ram_dual_port #(
     int DATA_WIDTH = 9,
     int DATA_LANE_WIDTH = 9,
     int ADDR_WIDTH_WORDS = 3
 ) (
-    input logic clk,
+    input logic rclk,
+    input logic wclk,
     input logic [ADDR_WIDTH_WORDS-1:0] raddr,
     input logic [ADDR_WIDTH_WORDS-1:0] waddr,
     input logic [(DATA_WIDTH/DATA_LANE_WIDTH) -1:0] we,
@@ -55,7 +57,7 @@ module ram_dual_port #(
     output logic [DATA_WIDTH-1:0] rwdata
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     initial begin
         assert ((DATA_WIDTH % DATA_LANE_WIDTH) == 0)
@@ -67,8 +69,8 @@ module ram_dual_port #(
 
     logic [DATA_WIDTH-1:0] ram_mem[RamSize];
 
-    always_ff @(posedge clk) begin
-        rdata  <= ram_mem[raddr];
+    // Write port
+    always_ff @(posedge wclk) begin
         rwdata <= ram_mem[waddr];
 
         for (int i = 0; i < Lanes; i = i + 1) begin
@@ -77,6 +79,11 @@ module ram_dual_port #(
                     wdata[i*DATA_LANE_WIDTH +: DATA_LANE_WIDTH];
             end
         end
+    end
+
+    // Read port
+    always_ff @(posedge rclk) begin
+        rdata  <= ram_mem[raddr];
     end
 
 endmodule : ram_dual_port

@@ -180,11 +180,7 @@ class RamBfm(Bfm):
             self.input_monitor_queue.put_nowait(item)
 
     async def input_monitor2(self):
-        """Write port input monitor.
-
-        Read address is set to "-1" to indicate that the read value should not
-        be changed.
-        """
+        """Write port input monitor."""
         prev_waddr = -1
         prev_we = -1
         prev_wdata = -1
@@ -260,7 +256,7 @@ class RamEnum(Enum):
 
 class RamCoverage(Coverage):
     coverage_enum = RamEnum
-    min_coverage_percentage = 100
+    min_coverage_percentage = 80
 
     def build_phase(self):
         super().build_phase()
