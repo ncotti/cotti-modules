@@ -16,7 +16,7 @@ module fractional_clock_divider #(
     output logic clk_s
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     logic [DIV_WIDTH-1:0] div_jittered;
     logic [DIV_WIDTH-1:0] clk_s_counter;

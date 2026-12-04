@@ -27,7 +27,7 @@ module clock_divider #(
     output logic clk_s
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     logic [DIV_WIDTH-1:0] counter;
     logic [DIV_WIDTH-1:0] real_div;

@@ -22,7 +22,7 @@ module rom_async #(
     output logic [DATA_WIDTH-1:0] rdata
 );
 
-    timeunit 1ns; timeprecision 1ns;
+    timeunit 1ns; timeprecision 1ps;
 
     localparam int RomSize = 2 ** ADDR_WIDTH_WORDS;
 
