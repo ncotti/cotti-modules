@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
+import logging
 import random
 from enum import Enum
 
-import logging
-
 import cocotb
 import pyuvm
-from cocotb.simtime import get_sim_time
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
@@ -23,9 +21,9 @@ from cotti_uvm import (
 )
 
 ##? DATA_WIDTH=32 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=3
-###? DATA_WIDTH=16 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=4
-###? DATA_WIDTH=8 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=2
-###? DATA_WIDTH=15 DATA_LANE_WIDTH=5 ADDR_WIDTH_WORDS=4
+##? DATA_WIDTH=16 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=4
+##? DATA_WIDTH=8 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=2
+##? DATA_WIDTH=15 DATA_LANE_WIDTH=5 ADDR_WIDTH_WORDS=4
 
 RAM = []
 RAM_DIRTY = []
@@ -345,5 +343,5 @@ class Test(Tester):
     sequence = RamSequence
     coverage = RamCoverage
     end_delay_ns = 20
-    log_level = logging.DEBUG
+    log_level = logging.INFO
 
