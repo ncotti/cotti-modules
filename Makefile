@@ -1,5 +1,5 @@
 
-V_TB_TOP ?= fractional_clock_divider
+V_TB_TOP ?= async_fifo_tb
 
 V_SRC_DIRS += rtl/memories
 V_TEST_DIRS += tb/memories
