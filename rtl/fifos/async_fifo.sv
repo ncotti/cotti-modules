@@ -143,7 +143,7 @@ module async_fifo #(
             total_writes_x <= '0;
             total_writes_sync <= '0;
         end else begin
-            total_writes_x <= (do_push) ? total_writes + 1 : total_writes;
+            total_writes_x <= total_writes;
             total_writes_sync <= total_writes_x;
         end
     end
@@ -154,7 +154,7 @@ module async_fifo #(
             total_reads_x <= '0;
             total_reads_sync <= '0;
         end else begin
-            total_reads_x <= (do_pop) ? total_reads + 1 : total_reads;
+            total_reads_x <= total_reads;
             total_reads_sync <= total_reads_x;
         end
     end

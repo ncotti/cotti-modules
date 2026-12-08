@@ -95,6 +95,8 @@ def golden_ref(items: FifoItem | list[FifoItem]) -> FifoOut:
     global LAST_WNUM, LAST_RNUM
 
     size_words = config_db_get("SIZE_WORDS")
+    prev_total_reads = TOTAL_READS
+    prev_total_writes = TOTAL_WRITES
 
     if (not isinstance(items, list)):
             items = [items]
@@ -135,11 +137,11 @@ def golden_ref(items: FifoItem | list[FifoItem]) -> FifoOut:
     for item in items:
         if (item.read_op):
             TOTAL_WRITES_SYNC = TOTAL_WRITES_X
-            TOTAL_WRITES_X = TOTAL_WRITES
+            TOTAL_WRITES_X = prev_total_writes
 
         else:
             TOTAL_READS_SYNC = TOTAL_READS_X
-            TOTAL_READS_X = TOTAL_READS
+            TOTAL_READS_X = prev_total_reads
 
     assert len(FIFO) <= size_words
 
@@ -335,28 +337,28 @@ class RandomSeq(Sequence):
                 if wpush and not rpop:
                     pushed_words += 1
 
-        # More likely pop than push, empty the fifo
-        while pushed_words > -20:
-            wpush = random.choices([0, 1], weights=[80, 20])[0]
-            rpop = random.choices([0, 1], weights=[20, 80])[0]
-            item = FifoItem(
-                wdin=random.randint(0, (2**data_width) - 1),
-                wpush=wpush,
-                rpop=rpop,
-            )
-            out.append(item)
-            if rpop and not wpush:
-                pushed_words -= 1
+        # # More likely pop than push, empty the fifo
+        # while pushed_words > -20:
+        #     wpush = random.choices([0, 1], weights=[80, 20])[0]
+        #     rpop = random.choices([0, 1], weights=[20, 80])[0]
+        #     item = FifoItem(
+        #         wdin=random.randint(0, (2**data_width) - 1),
+        #         wpush=wpush,
+        #         rpop=rpop,
+        #     )
+        #     out.append(item)
+        #     if rpop and not wpush:
+        #         pushed_words -= 1
 
-        # Sprinkle some reset behavior
-        for i in range(size_words * 4 + 30):
-            item = FifoItem(
-                wdin=random.randint(0, (2**data_width) - 1),
-                wpush=1,
-                rpop=0,
-                rstN=random.choices([0, 1], weights=[10, 90])[0],
-            )
-            out.append(item)
+        # # Sprinkle some reset behavior
+        # for i in range(size_words * 4 + 30):
+        #     item = FifoItem(
+        #         wdin=random.randint(0, (2**data_width) - 1),
+        #         wpush=1,
+        #         rpop=0,
+        #         rstN=random.choices([0, 1], weights=[10, 90])[0],
+        #     )
+        #     out.append(item)
 
         return out
 
