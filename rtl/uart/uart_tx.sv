@@ -20,6 +20,7 @@ module uart_tx (
     uart_st_t st, next_state;
 
     logic [7:0] din_reg;
+    logic [3:0] clock_counter;
 
     // Valid rising edge and din storage
     always_ff @(posedge clk) begin
@@ -34,8 +35,10 @@ module uart_tx (
     always_ff @(posedge clk) begin
         if (!rstN) begin
             st <= ST_IDLE;
+            clock_counter <= '0;
         end else begin
-            st <= next_state;
+            st <= (clock_counter == '0) ? next_state : st;
+            clock_counter <= (st != ST_IDLE) ? clock_counter + 1 : '0;
         end
     end
 
