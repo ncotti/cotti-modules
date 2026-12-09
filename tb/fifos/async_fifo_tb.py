@@ -8,7 +8,7 @@ import cocotb
 import pyuvm
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
-from cocotb.triggers import RisingEdge, Timer, FallingEdge, First
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer, gather
 from cotti_uvm import (
     Bfm,
     Coverage,
@@ -20,14 +20,21 @@ from cotti_uvm import (
 )
 
 ##? DATA_WIDTH=32 SIZE_WORDS=8
-###? DATA_WIDTH=16 SIZE_WORDS=5
-###? DATA_WIDTH=25 SIZE_WORDS=3
-###? DATA_WIDTH=7 SIZE_WORDS=2
-###? DATA_WIDTH=7 SIZE_WORDS=1
+##? DATA_WIDTH=16 SIZE_WORDS=5
+##? DATA_WIDTH=25 SIZE_WORDS=3
+##? DATA_WIDTH=7 SIZE_WORDS=2
+##? DATA_WIDTH=7 SIZE_WORDS=1
 
 
 class FifoItem(Item):
-    def __init__(self, read_op: bool = True, rstN: bool = True, wdin: int = 0, wpush: bool = False, rpop: bool = False):
+    def __init__(
+        self,
+        read_op: bool = True,
+        rstN: bool = True,
+        wdin: int = 0,
+        wpush: bool = False,
+        rpop: bool = False,
+    ):
         super().__init__("fifo_item")
         self.read_op = read_op
         self.wdin = wdin
@@ -36,10 +43,11 @@ class FifoItem(Item):
         self.rstN = rstN
 
     def __eq__(self, other):
-        return ((self.read_op == other.read_op) and
-            (self.wdin == other.wdin) and
-            (self.wpush == other.wpush) and
-            (self.rpop == other.rpop)
+        return (
+            (self.read_op == other.read_op)
+            and (self.wdin == other.wdin)
+            and (self.wpush == other.wpush)
+            and (self.rpop == other.rpop)
         )
 
     def __str__(self):
@@ -63,11 +71,11 @@ class FifoOut:
 
     def __eq__(self, other):
         return (
-            (self.rdata == other.rdata) and
-            (self.rempty == other.rempty) and
-            (self.wfull == other.wfull) and
-            (self.rnum == other.rnum) and
-            (self.wnum == other.wnum)
+            (self.rdata == other.rdata)
+            and (self.rempty == other.rempty)
+            and (self.wfull == other.wfull)
+            and (self.rnum == other.rnum)
+            and (self.wnum == other.wnum)
         )
 
     def __str__(self):
@@ -87,6 +95,7 @@ TOTAL_READS_SYNC = 0
 LAST_RNUM = 0
 LAST_WNUM = 0
 
+
 def golden_ref(items: FifoItem | list[FifoItem]) -> FifoOut:
     global FIFO
     global LAST_FIFO_OUTPUT
@@ -98,69 +107,66 @@ def golden_ref(items: FifoItem | list[FifoItem]) -> FifoOut:
     prev_total_reads = TOTAL_READS
     prev_total_writes = TOTAL_WRITES
 
-    if (not isinstance(items, list)):
-            items = [items]
+    if not isinstance(items, list):
+        items = [items]
 
     # FIFO read/write
     rdata = LAST_FIFO_OUTPUT
     for item in items:
-        if not item.rstN:
-            rdata = 0
-            FIFO = []
-            TOTAL_READS = 0
-            TOTAL_READS_X = 0
-            TOTAL_READS_SYNC = 0
-            TOTAL_WRITES = 0
-            TOTAL_WRITES_X = 0
-            TOTAL_WRITES_SYNC = 0
-            continue
-
-        if (item.read_op):
+        if item.read_op:
             # Read operation. Only use read signals.
-            if (item.rpop and LAST_RNUM > 0):
+            if not item.rstN:
+                TOTAL_READS = 0
+                rdata = 0
+            elif item.rpop and LAST_RNUM > 0:
                 rdata = FIFO.pop(0)
                 TOTAL_READS += 1
 
         else:
             # Write operation. Only use write signals.
-            if (item.wpush and LAST_WNUM < size_words):
+            if not item.rstN:
+                TOTAL_WRITES = 0
+                prev_total_writes = 0
+                FIFO = []
+            elif item.wpush and LAST_WNUM < size_words:
                 FIFO.append(item.wdin)
                 TOTAL_WRITES += 1
 
     # Updated values after rising edge
-    LAST_WNUM = TOTAL_WRITES - TOTAL_READS_SYNC
-    LAST_RNUM = TOTAL_WRITES_SYNC - TOTAL_READS
-    LAST_FIFO_OUTPUT = rdata
-    rempty = (LAST_RNUM == 0)
-    wfull = (LAST_WNUM == size_words)
-
     for item in items:
-        if (item.read_op):
-            TOTAL_WRITES_SYNC = TOTAL_WRITES_X
-            TOTAL_WRITES_X = prev_total_writes
+        if item.read_op:
+            if not item.rstN:
+                LAST_RNUM = 0
+                TOTAL_WRITES_SYNC = 0
+                TOTAL_WRITES_X = 0
+            else:
+                LAST_RNUM = TOTAL_WRITES_SYNC - TOTAL_READS
+                TOTAL_WRITES_SYNC = TOTAL_WRITES_X
+                TOTAL_WRITES_X = prev_total_writes
 
         else:
-            TOTAL_READS_SYNC = TOTAL_READS_X
-            TOTAL_READS_X = prev_total_reads
+            if not item.rstN:
+                LAST_WNUM = 0
+                TOTAL_READS_SYNC = 0
+                TOTAL_READS_X = 0
+            else:
+                LAST_WNUM = TOTAL_WRITES - TOTAL_READS_SYNC
+                TOTAL_READS_SYNC = TOTAL_READS_X
+                TOTAL_READS_X = prev_total_reads
 
     assert len(FIFO) <= size_words
 
-    return FifoOut(
-        rdata=rdata,
-        rempty=rempty,
-        wfull=wfull,
-        rnum=LAST_RNUM,
-        wnum=LAST_WNUM
-    )
+    LAST_FIFO_OUTPUT = rdata
+    rempty = LAST_RNUM == 0
+    wfull = LAST_WNUM == size_words
+
+    return FifoOut(rdata=rdata, rempty=rempty, wfull=wfull, rnum=LAST_RNUM, wnum=LAST_WNUM)
 
 
 class FifoBfm(Bfm):
     def on_start(self):
         rclk_t = random.randint(2, 24)
         wclk_t = random.randint(2, 24)
-
-        rclk_t = 2
-        wclk_t = 2
 
         Clock(cocotb.top.rclk, rclk_t, "ns").start()
         Clock(cocotb.top.wclk, wclk_t, "ns").start()
@@ -174,10 +180,10 @@ class FifoBfm(Bfm):
         config_db_set("SIZE_WORDS", self.size_words)
 
     async def reset(self) -> None:
-        await RisingEdge(self.dut.rclk)
+        await FallingEdge(self.dut.rclk)
         await Timer(1, "ps")
         self.dut.rstN.value = 0
-        await RisingEdge(self.dut.rclk)
+        await gather(RisingEdge(self.dut.rclk), RisingEdge(self.dut.wclk))
         await Timer(1, "ps")
         self.dut.rstN.value = 1
 
@@ -191,19 +197,20 @@ class FifoBfm(Bfm):
             try:
                 item = self.input_driver_queue.get_nowait()
 
-                if (self.dut.wclk.value == 0):
+                if self.dut.wclk.value == 0:
                     self.dut.wdin.value = item.wdin
                     self.dut.wpush.value = item.wpush
 
-                if (self.dut.rclk.value == 0):
+                if self.dut.rclk.value == 0:
                     self.dut.rpop.value = item.rpop
 
-                self.dut.rstN.value = item.rstN
+                if not item.rstN:
+                    await self.reset()
             except QueueEmpty:
-                if (self.dut.wclk.value == 0):
+                if self.dut.wclk.value == 0:
                     self.dut.wpush.value = 0
 
-                if (self.dut.rclk.value == 0):
+                if self.dut.rclk.value == 0:
                     self.dut.rpop.value = 0
 
     async def input_monitor(self):
@@ -250,7 +257,6 @@ class FifoBfm(Bfm):
             )
             self.output_monitor_queue.put_nowait(out)
 
-
     async def output_monitor2(self):
         """Write port."""
         while True:
@@ -273,7 +279,6 @@ class FifoBfm(Bfm):
             self.output_monitor_queue.put_nowait(out)
 
 
-
 class FifoEnum(Enum):
     FULL = 0
     EMPTY = 1
@@ -287,6 +292,7 @@ class FifoEnum(Enum):
 
 class FifoCoverage(Coverage):
     coverage_enum = FifoEnum
+    min_coverage_percentage = 60
 
     def item_to_coverage(self, item: FifoItem, output: FifoOut) -> list[FifoEnum]:
         out = []
@@ -316,7 +322,6 @@ class FifoCoverage(Coverage):
 
 
 class RandomSeq(Sequence):
-
     def items(self) -> list[FifoItem]:
         out = []
         size_words = config_db_get("SIZE_WORDS")
@@ -324,8 +329,8 @@ class RandomSeq(Sequence):
 
         # More likely push than pop, fill the FIFO
         pushed_words = 0
-        while pushed_words < size_words + 20:
-            for i in range(size_words * 4):
+        while pushed_words < size_words + 30:
+            for i in range(size_words * 5):
                 wpush = random.choices([0, 1], weights=[20, 80])[0]
                 rpop = random.choices([0, 1], weights=[80, 20])[0]
                 item = FifoItem(
@@ -337,28 +342,28 @@ class RandomSeq(Sequence):
                 if wpush and not rpop:
                     pushed_words += 1
 
-        # # More likely pop than push, empty the fifo
-        # while pushed_words > -20:
-        #     wpush = random.choices([0, 1], weights=[80, 20])[0]
-        #     rpop = random.choices([0, 1], weights=[20, 80])[0]
-        #     item = FifoItem(
-        #         wdin=random.randint(0, (2**data_width) - 1),
-        #         wpush=wpush,
-        #         rpop=rpop,
-        #     )
-        #     out.append(item)
-        #     if rpop and not wpush:
-        #         pushed_words -= 1
+        # More likely pop than push, empty the fifo
+        while pushed_words > -20:
+            wpush = random.choices([0, 1], weights=[80, 20])[0]
+            rpop = random.choices([0, 1], weights=[20, 80])[0]
+            item = FifoItem(
+                wdin=random.randint(0, (2**data_width) - 1),
+                wpush=wpush,
+                rpop=rpop,
+            )
+            out.append(item)
+            if rpop and not wpush:
+                pushed_words -= 1
 
-        # # Sprinkle some reset behavior
-        # for i in range(size_words * 4 + 30):
-        #     item = FifoItem(
-        #         wdin=random.randint(0, (2**data_width) - 1),
-        #         wpush=1,
-        #         rpop=0,
-        #         rstN=random.choices([0, 1], weights=[10, 90])[0],
-        #     )
-        #     out.append(item)
+        # Sprinkle some reset behavior
+        for i in range(size_words * 4 + 30):
+            item = FifoItem(
+                wdin=random.randint(0, (2**data_width) - 1),
+                wpush=1,
+                rpop=0,
+                rstN=random.choices([0, 1], weights=[10, 90])[0],
+            )
+            out.append(item)
 
         return out
 

@@ -94,8 +94,8 @@ module async_fifo #(
             do_pop_reg <= 1'b0;
         end else begin
             read_pointer <= (do_pop) ? read_pointer + 1 : read_pointer;
-            total_reads <= (do_pop) ? total_reads + 1 : total_reads;
-            do_pop_reg <= do_pop;
+            total_reads  <= (do_pop) ? total_reads + 1 : total_reads;
+            do_pop_reg   <= do_pop;
 
             // There could have been several writes in the same read cycle
             if (total_writes_sync >= total_reads) begin
@@ -121,7 +121,7 @@ module async_fifo #(
             total_writes <= '0;
         end else begin
             write_pointer <= (do_push) ? write_pointer + 1 : write_pointer;
-            total_writes <= (do_push) ? total_writes + 1 : total_writes;
+            total_writes  <= (do_push) ? total_writes + 1 : total_writes;
 
             // There could have been several reads in the same write clock cycle
             if (total_writes >= total_reads_sync) begin
