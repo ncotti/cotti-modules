@@ -18,17 +18,38 @@ module uart_rx (
     uart_st_t st, next_st;
 
     logic [7:0] dout_reg;
+    logic [3:0] clock_counter;
 
     logic parity;
 
+    logic [2:0] rxd_oversampled;
+    logic rxd_avg;
+
     assign parity = ^dout_reg;
+    assign rxd_avg =
+        (rxd_oversampled[0] & rxd_oversampled[1]) |
+        (rxd_oversampled[0] & rxd_oversampled[2]) |
+        (rxd_oversampled[1] & rxd_oversampled[2]);
 
     // State transition
     always_ff @(posedge clk) begin
         if (!rstN) begin
             st <= ST_IDLE;
+            clock_counter <= '0;
         end else begin
-            st <= next_st;
+            st <= (clock_counter == '0) ? next_st : st;
+            clock_counter <= (st != ST_IDLE) ? clock_counter + 1 : '0;
+        end
+    end
+
+    // RXD oversampling
+    always_ff @(posedge clk) begin
+        if (!rstN) begin
+            rxd_oversampled <= 3'b0;
+        end else begin
+            rxd_oversampled[0] <= (clock_counter == 4'd6) ? rxd : rxd_oversampled[0];
+            rxd_oversampled[1] <= (clock_counter == 4'd7) ? rxd : rxd_oversampled[1];
+            rxd_oversampled[2] <= (clock_counter == 4'd8) ? rxd : rxd_oversampled[2];
         end
     end
 
@@ -78,17 +99,21 @@ module uart_rx (
     end
 
     always_ff @(posedge clk) begin
-        case (st)
-            ST_BIT0: dout_reg[0] <= rxd;
-            ST_BIT1: dout_reg[1] <= rxd;
-            ST_BIT2: dout_reg[2] <= rxd;
-            ST_BIT3: dout_reg[3] <= rxd;
-            ST_BIT4: dout_reg[4] <= rxd;
-            ST_BIT5: dout_reg[5] <= rxd;
-            ST_BIT6: dout_reg[6] <= rxd;
-            ST_BIT7: dout_reg[7] <= rxd;
-            default: dout_reg <= '0;
-        endcase
+        if (!rstN) begin
+            dout_reg <= '0;
+        end else begin
+            case (st)
+                ST_BIT0: dout_reg[0] <= rxd_avg;
+                ST_BIT1: dout_reg[1] <= rxd_avg;
+                ST_BIT2: dout_reg[2] <= rxd_avg;
+                ST_BIT3: dout_reg[3] <= rxd_avg;
+                ST_BIT4: dout_reg[4] <= rxd_avg;
+                ST_BIT5: dout_reg[5] <= rxd_avg;
+                ST_BIT6: dout_reg[6] <= rxd_avg;
+                ST_BIT7: dout_reg[7] <= rxd_avg;
+                default: dout_reg <= dout_reg;
+            endcase
+        end
     end
 
     // Output logic
@@ -130,7 +155,7 @@ module uart_rx (
                 valid = 1'b0;
             end
             ST_STOP: begin
-                valid = 1'b1;
+                valid = (clock_counter == '0);
             end
             default: begin
                 valid = 1'b0;

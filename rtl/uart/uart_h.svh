@@ -8,15 +8,26 @@ package uart_h;
 
     timeunit 1ns; timeprecision 1ps;
 
-    typedef union packed {
-        struct packed {
-            logic [31:0] REG0;
-            logic [31:0] REG1;
-            logic [31:0] REG2;
-            logic [31:0] REG3;
-        } f;
-        logic [3:0][31:0] r;
+    typedef struct packed {
+        logic [31:0] UART_VERSION_REG;
+        logic [31:0] UART_DATA_REG;
+        logic [31:0] UART_STATUS_REG;
+        logic [31:0] UART_FLAG_REG;
+        logic [31:0] UART_INTEGER_DIV;
+        logic [31:0] UART_FRACTIONAL_NUM_DIV;
+        logic [31:0] UART_FRACTIONAL_DEN_DIV;
     } uart_regs_t;
+
+    /* verilator lint_off UNUSEDSIGNAL */
+    const uart_regs_t default_uart_regs = '{
+        UART_VERSION_REG: 32'habc,
+        UART_DATA_REG: '0,
+        UART_STATUS_REG: '0,
+        UART_FLAG_REG: '0,
+        UART_INTEGER_DIV: '0,
+        UART_FRACTIONAL_NUM_DIV: '0,
+        UART_FRACTIONAL_DEN_DIV: '0
+    };
 
     typedef enum logic [3:0] {
         ST_START  = 0,
