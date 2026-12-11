@@ -37,7 +37,7 @@ module uart_tx (
             st <= ST_IDLE;
             clock_counter <= '0;
         end else begin
-            st <= (clock_counter == '0) ? next_state : st;
+            st <= (clock_counter == '1 || st == ST_IDLE) ? next_state : st;
             clock_counter <= (st != ST_IDLE) ? clock_counter + 1 : '0;
         end
     end
@@ -135,7 +135,7 @@ module uart_tx (
                 txd   = ^din_reg;
             end
             ST_STOP: begin
-                ready = 1'b1;
+                ready = (clock_counter == '1);
                 txd   = 1'b1;
             end
             default: begin
