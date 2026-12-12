@@ -37,6 +37,10 @@ module uart #(
     logic fifo_tx_rempty;
     logic fifo_tx_wpush;
 
+    logic [15:0] div_int;
+    logic [15:0] div_num;
+    logic [15:0] div_den;
+
     uart_regs_t regs;
 
     assign fifo_tx_wpush = (we && reg_addr == 32'h4);
@@ -67,6 +71,28 @@ module uart #(
         end
     end
 
+    // Update UART_TX parameters only after a transaction was completed.
+    always_ff @(posedge clk) begin
+        if (!rstN) begin
+            div_int <= '0;
+            div_den <= '0;
+            div_num <= '0;
+        end else begin
+            // If you are seeing the "ready" signal from tx, it is ok to
+            // switch the clock, because the fractional clock divider completes
+            // the current clock period before switching to the new one.
+            if (uart_tx_ready) begin
+                div_int <= regs.UART_INTEGER_DIV[15:0];
+                div_den <= regs.UART_FRACTIONAL_DEN_DIV[15:0];
+                div_num <= regs.UART_FRACTIONAL_NUM_DIV[15:0];
+            end else begin
+                div_int <= '0;
+                div_den <= '0;
+                div_num <= '0;
+            end
+        end
+    end
+
     // Register reading from outside
     always_comb begin
         if (!rstN) begin
@@ -90,9 +116,9 @@ module uart #(
     ) clock_divider_i (
         .clk_f(clk),
         .rstN(rstN),
-        .div_int(regs.UART_INTEGER_DIV[15:0]),
-        .div_num(regs.UART_FRACTIONAL_NUM_DIV[15:0]),
-        .div_den(regs.UART_FRACTIONAL_DEN_DIV[15:0]),
+        .div_int(div_int),
+        .div_num(div_num),
+        .div_den(div_den),
         .pol(1'b0),
         .clk_s(clk_uart_x16)
     );
