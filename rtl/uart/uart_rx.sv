@@ -8,6 +8,7 @@ module uart_rx (
     input logic rstN,
     input logic rxd,
     output logic [7:0] dout,
+    output logic parity_error,
     output logic valid
 );
 
@@ -37,7 +38,7 @@ module uart_rx (
             st <= ST_IDLE;
             clock_counter <= '0;
         end else begin
-            st <= (clock_counter == '0) ? next_st : st;
+            st <= (clock_counter == '1 || st == ST_IDLE) ? next_st : st;
             clock_counter <= (st != ST_IDLE) ? clock_counter + 1 : '0;
         end
     end
@@ -47,9 +48,9 @@ module uart_rx (
         if (!rstN) begin
             rxd_oversampled <= 3'b0;
         end else begin
-            rxd_oversampled[0] <= (clock_counter == 4'd6) ? rxd : rxd_oversampled[0];
-            rxd_oversampled[1] <= (clock_counter == 4'd7) ? rxd : rxd_oversampled[1];
-            rxd_oversampled[2] <= (clock_counter == 4'd8) ? rxd : rxd_oversampled[2];
+            rxd_oversampled[0] <= (clock_counter == 4'd7) ? rxd : rxd_oversampled[0];
+            rxd_oversampled[1] <= (clock_counter == 4'd8) ? rxd : rxd_oversampled[1];
+            rxd_oversampled[2] <= (clock_counter == 4'd9) ? rxd : rxd_oversampled[2];
         end
     end
 
@@ -87,7 +88,7 @@ module uart_rx (
                 next_st = ST_PARITY;
             end
             ST_PARITY: begin
-                next_st = (parity) ? ST_STOP : ST_IDLE;
+                next_st = ST_STOP;
             end
             ST_STOP: begin
                 next_st = (rxd) ? ST_IDLE : ST_START;
@@ -103,6 +104,7 @@ module uart_rx (
             dout_reg <= '0;
         end else begin
             case (st)
+                ST_START: dout_reg <= '0;
                 ST_BIT0: dout_reg[0] <= rxd_avg;
                 ST_BIT1: dout_reg[1] <= rxd_avg;
                 ST_BIT2: dout_reg[2] <= rxd_avg;
@@ -123,42 +125,55 @@ module uart_rx (
         case (st)
             ST_IDLE: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_START: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT0: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT1: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT2: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT3: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT4: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT5: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT6: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_BIT7: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_PARITY: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
             ST_STOP: begin
-                valid = (clock_counter == '0);
+                valid = (clock_counter == '1);
+                parity_error = (clock_counter == '1) ? parity : 1'b0;
             end
             default: begin
                 valid = 1'b0;
+                parity_error = 1'b0;
             end
         endcase
     end
