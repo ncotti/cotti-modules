@@ -1,5 +1,5 @@
 
-V_TB_TOP ?= uart_rx
+V_TB_TOP ?= uart
 
 V_SRC_DIRS += rtl/memories
 V_TEST_DIRS += tb/memories

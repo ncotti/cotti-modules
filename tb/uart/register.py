@@ -28,8 +28,8 @@ class Register:
         """Read register value."""
         return self.value & self.read_mask
 
-    def write(self, value: int) -> None:
-        """Write register value."""
+    def write(self, value: int) -> int:
+        """Write register value. Returns the value written."""
         self.value = (
             (self.value & ~self.write_mask)
             | (value & self.write_mask)
@@ -65,26 +65,28 @@ class RegisterFile:
         * `registers`: List of tuples in the form of `(addr, name, register)`.
         """
         self.regs = {}
+        self.addr_list = []
 
         for addr, name, reg in registers:
             self.regs[addr] = reg
             self.regs[name] = reg
+            self.addr_list.append(addr)
 
-    def read(self, addr: int) -> int:
-        """Read a register's value from the register file at the given address."""
+    def read(self, addr: int | str) -> int:
+        """Read a register's value from the register file."""
         if not addr in self.regs:
             raise KeyError(f"Read from unmapped register address {addr:#X}")
 
         return self.regs[addr].read()
 
-    def write(self, addr: int, value: int) -> None:
+    def write(self, addr: int | str, value: int) -> None:
         """Write a register from the register file at the given address."""
         if not addr in self.regs:
             raise KeyError(f"Write to unmapped register address {addr:#X}")
 
         self.regs[addr].write(value)
 
-    def reset(self, addr: int) -> None:
+    def reset(self, addr: int | str) -> None:
         """Reset a register to its default value."""
         if not addr in self.regs:
             raise KeyError(f"Reset of unmapped register address {addr:#X}")
@@ -95,5 +97,9 @@ class RegisterFile:
         """Reset all register to their default values."""
         for reg in self.regs.values():
             reg.reset()
+
+    def addresses(self) -> list[int]:
+        """Return a list with all the registes' addresses."""
+        return self.addr_list
 
 
