@@ -55,12 +55,13 @@ module uart #(
 
             // Register writing from outside
             if (we) begin
-                unique case (reg_addr)
+                case (reg_addr)
                     32'h8: regs.UART_STATUS_REG <= reg_din;
                     32'hC: regs.UART_FLAG_REG <= reg_din;
                     32'h10: regs.UART_INTEGER_DIV <= reg_din;
                     32'h14: regs.UART_FRACTIONAL_NUM_DIV <= reg_din;
                     32'h18: regs.UART_FRACTIONAL_DEN_DIV <= reg_din;
+                    default: ;
                 endcase
             end
         end
@@ -68,18 +69,20 @@ module uart #(
 
     // Register reading from outside
     always_comb begin
-        reg_dout = '0;
-
-        case (reg_addr)
-            32'h0: reg_dout = regs.UART_VERSION_REG;
-            32'h4: reg_dout = regs.UART_DATA_REG;
-            32'h8: reg_dout = regs.UART_STATUS_REG;
-            32'hC: reg_dout = regs.UART_FLAG_REG;
-            32'h10: reg_dout = regs.UART_INTEGER_DIV;
-            32'h14: reg_dout = regs.UART_FRACTIONAL_NUM_DIV;
-            32'h18: reg_dout = regs.UART_FRACTIONAL_DEN_DIV;
-            default: reg_dout = '0;
-        endcase
+        if (!rstN) begin
+            reg_dout = '0;
+        end else begin
+            case (reg_addr)
+                32'h0: reg_dout = regs.UART_VERSION_REG;
+                32'h4: reg_dout = regs.UART_DATA_REG;
+                32'h8: reg_dout = regs.UART_STATUS_REG;
+                32'hC: reg_dout = regs.UART_FLAG_REG;
+                32'h10: reg_dout = regs.UART_INTEGER_DIV;
+                32'h14: reg_dout = regs.UART_FRACTIONAL_NUM_DIV;
+                32'h18: reg_dout = regs.UART_FRACTIONAL_DEN_DIV;
+                default: reg_dout = '0;
+            endcase
+        end
     end
 
     fractional_clock_divider #(
