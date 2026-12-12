@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026  Nicolas Gabriel Cotti
+
 import random
 
 import cocotb
@@ -9,6 +12,7 @@ from cotti_uvm import (
     Bfm,
     Item,
 )
+
 
 # TODO put in cotti-uvm common
 def get_parity(n: int) -> bool:
