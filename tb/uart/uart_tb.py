@@ -166,68 +166,14 @@ def uart_golden_ref(item: UartItem) -> tuple[int, bool]:
         REGS.reset_all()
         return 0
 
-
-    print(f"Before write: addr: {item.reg_addr}, reg: {REGS.read(item.reg_addr)}")
-
     if (item.we):
         REGS.write(item.reg_addr, item.reg_din)
 
     UART_LAST_REG = REGS.read(item.reg_addr)
 
+    
+
     return UART_LAST_REG
-
-    # if (not UART_STARTED):
-    #     # ST_IDLE
-    #     if (item.valid):
-    #         # First clock cycle for ST_START
-    #         UART_STARTED = item.valid
-    #         UART_CLOCK_COUNTER = 0
-    #         UART_DIN = item.din
-    #         return (False, False)
-
-    # else:
-    #     UART_CLOCK_COUNTER += 1
-    #     if (UART_CLOCK_COUNTER < 16*1):
-    #         # ST_START
-    #         return (False, False)
-    #     elif (UART_CLOCK_COUNTER < 16*2):
-    #         # BIT0
-    #         return (False, bool(UART_DIN & (1 << 0)))
-    #     elif (UART_CLOCK_COUNTER < 16*3):
-    #         # BIT1
-    #         return (False, bool(UART_DIN & (1 << 1)))
-    #     elif (UART_CLOCK_COUNTER < 16*4):
-    #         # BIT2
-    #         return (False, bool(UART_DIN & (1 << 2)))
-    #     elif (UART_CLOCK_COUNTER < 16*5):
-    #         # BIT3
-    #         return (False, bool(UART_DIN & (1 << 3)))
-    #     elif (UART_CLOCK_COUNTER < 16*6):
-    #         # BIT4
-    #         return (False, bool(UART_DIN & (1 << 4)))
-    #     elif (UART_CLOCK_COUNTER < 16*7):
-    #         # BIT5
-    #         return (False, bool(UART_DIN & (1 << 5)))
-    #     elif (UART_CLOCK_COUNTER < 16*8):
-    #         # BIT6
-    #         return (False, bool(UART_DIN & (1 << 6)))
-    #     elif (UART_CLOCK_COUNTER < 16*9):
-    #         # BIT7
-    #         return (False, bool(UART_DIN & (1 << 7)))
-    #     elif (UART_CLOCK_COUNTER < 16*10):
-    #         # PARITY BIT
-    #         return (False, get_parity(UART_DIN))
-    #     elif (UART_CLOCK_COUNTER < 16*11 - 1):
-    #         # STOP
-    #         return (False, True)
-    #     elif (UART_CLOCK_COUNTER == 16*11 - 1):
-    #         # In the last clock cycle of the stop signal, mark that we are ready
-    #         # to receive new values.
-    #         UART_STARTED = False
-    #         UART_CLOCK_COUNTER = 0
-    #         return (True, True)
-
-    # return (True, True)
 
 
 class RandomSeq(Sequence):
@@ -252,6 +198,18 @@ class RandomSeq(Sequence):
             item = UartItem(reg_addr=addr, reg_din=value, we=False)
             out.append(item)
 
+
+        # Set UART divider
+        # item = UartItem(reg_addr=0x0010, reg_din=1, we=True)
+        # out.append(item)
+
+        # item = UartItem(reg_addr=0x0014, reg_din=0, we=True)
+        # out.append(item)
+
+        # item = UartItem(reg_addr=0x0018, reg_din=1, we=True)
+        # out.append(item)
+
+
         return out
 
 
@@ -260,3 +218,4 @@ class RandomTest(Tester):
     bfm = UartBfm
     golden_ref = uart_golden_ref
     sequence = RandomSeq
+    end_delay_ns = 1000
