@@ -12,7 +12,7 @@ module fractional_clock_divider #(
     input logic [DIV_WIDTH-1:0] div_int,
     input logic [DIV_WIDTH-1:0] div_num,
     input logic [DIV_WIDTH-1:0] div_den,
-    input logic pol,
+    input logic invert_polarity,
     output logic clk_s
 );
 
@@ -71,7 +71,7 @@ module fractional_clock_divider #(
         .clk_f(clk_f),
         .rstN(!hard_reset),
         .div(div_jittered),
-        .invert_polarity(pol),
+        .invert_polarity(invert_polarity),
         .clk_s(clk_s)
     );
 

@@ -8,16 +8,16 @@ import cocotb
 import pyuvm
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
-from cocotb.triggers import FallingEdge, RisingEdge, Timer, First
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     Coverage,
+    GoldenRef,
     Item,
     Sequence,
     Tester,
     config_db_get,
     config_db_set,
-    GoldenRef,
 )
 
 ##? DIV_WIDTH=4

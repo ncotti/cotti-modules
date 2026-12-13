@@ -2,139 +2,338 @@
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
 import random
+from enum import Enum
 
 import cocotb
+import pyuvm
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, SimTimeoutError, Timer, with_timeout, FallingEdge
+from cocotb.queue import QueueEmpty
+from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
+from cotti_uvm import (
+    Bfm,
+    Coverage,
+    GoldenRef,
+    Item,
+    Sequence,
+    Tester,
+    config_db_get,
+    config_db_set,
+)
 
-# Input clock period, must be divisible by 4
-CLOCK_T_PS = 4
+##? DIV_WIDTH=4
 
-assert CLOCK_T_PS % 4 == 0
+class ClockItem(Item):
+    def __init__(self, rstN: bool = True,
+        div_int: int = 0, div_num: int = 0, div_den: int = 0,
+        invert_polarity: bool = False, clk_f: bool = False):
+        super().__init__()
+        self.rstN = rstN
+        self.div_int = div_int
+        self.div_num = div_num
+        self.div_den = div_den
+        self.invert_polarity = invert_polarity
+        self.clk_f = clk_f
+
+    def __eq__(self, other) -> bool:
+        return ((self.rstN == other.rstN) and
+            (self.div_int == other.div_int) and
+            (self.div_num == self.div_num) and
+            (self.div_den == self.div_den) and
+            (self.invert_polarity == other.invert_polarity)
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"T: {self.timestamp_ps}; rstN: {self.rstN}; "
+            f"div_int: {self.div_int}; div_fract: {self.div_num} / {self.div_den}; "
+            f"invert_pol: {self.invert_polarity}"
+        )
+
+    async def delay(self) -> None:
+        """Each new item will make sure that at least one full clock period
+        with the new frequency could complete, and no more than 3.
+        """
+
+        clock_t_ps = config_db_get("CLOCK_T_NS") * 1000
+        slow_clock_t_ps = clock_t_ps * (self.div_int + 1)
+
+        delay_ps = random.randint(slow_clock_t_ps, (slow_clock_t_ps)*3)
+        await Timer(delay_ps, "ps")
 
 
-async def check_clock_period(dut) -> int:
-    """Checks the clock divider and asserts that the output clock has the right freq.
+class FractionalClockDividerGF(GoldenRef):
+    def __init__(self, div_width: int = 16):
+        self.mask = (1 << div_width) - 1
 
-    When talking about the period, we distinguish two periods:
-    1. The "integer" clock period.
-    2. The "complete" clock period.
+        # Fractional divider registers
+        self.div_int_reg = 0
+        self.div_num_reg = 0
+        self.div_den_reg = 0
 
-    E.g., if the input clock is 25MHz, and the output is 8MHz, then the integer
-    divisor is 3, and the fractional divisor is 8.
+        self.clk_s_counter = 0
+        self.clk_s_prev = False
 
-    The "integer" period is composed of 7 clock periods at 25/3 = 8.33MHz, followed by
-    a single clock period at 25/4 = 6.25 Mhz.
-    The eight clock cycles form the "complete" period.
-    """
+        # Instantiated clock_divider registers
+        self.counter = self.mask
+        self.real_div_reg = 0
+        self.invert_polarity_reg = False
+        self.clk_s = False
 
-    div_int = int(dut.div_int.value)
-    div_den = int(dut.div_den.value)
-    div_num = int(dut.div_num.value)
-    div_width = int(dut.DIV_WIDTH.value)
-    max_div = (2**div_width) - 1
+    def run(self, item: ClockItem) -> bool:
+        """Return the state of the slow clock clk_s."""
 
-    max_integer_clock_period_ps = max_div * CLOCK_T_PS
+        div_int = int(item.div_int) & self.mask
+        div_num = int(item.div_num) & self.mask
+        div_den = int(item.div_den) & self.mask
 
-    expected_integer_clock_period_ps = div_int * CLOCK_T_PS
-    expected_fractional_clock_period_ps = (div_int + 1) * CLOCK_T_PS
+        # ---------------------------------------------------------
+        # Fractional divider combinational logic (old state)
+        # ---------------------------------------------------------
 
-    integer_clock_period_qtty = div_den - div_num
-    fractional_clock_period_qtty = div_num
+        hard_reset = (
+            not item.rstN
+            or self.div_int_reg == 0
+            or self.div_den_reg == 0
+            or self.div_num_reg > self.div_den_reg
+        )
 
-    if div_den == 0 or div_int == 0 or div_num > div_den:
-        return
+        div_jittered = (
+            self.div_int_reg + 1
+            if self.clk_s_counter >= self.div_den_reg - self.div_num_reg
+            else self.div_int_reg
+        ) & self.mask
 
-    try:
-        await with_timeout(RisingEdge(dut.clk_s), max_integer_clock_period_ps, "ps")
-    except SimTimeoutError:
-        cocotb.log.error("Clock was not risen.")
-        assert False
+        clock_change = (
+            self.div_int_reg != div_int
+            or self.div_den_reg != div_den
+            or self.div_num_reg != div_num
+        )
 
-    # Since we just waited for its RisingEdge, the value should be 1
-    assert dut.clk_s.value == 1
+        # ---------------------------------------------------------
+        # Fractional divider next state
+        #
+        # This always_ff executes ONLY on posedge clk_f.
+        # All calculations use the old state.
+        # ---------------------------------------------------------
 
-    # Check two complete periods of the signal
-    for _ in range(2):
-        for _ in range(integer_clock_period_qtty):
-            for i in range(expected_integer_clock_period_ps):
-                await Timer(1, "ps")
-                # Clock should be up the first half of the period and down the second half
-                if i < expected_integer_clock_period_ps / 2:
-                    assert dut.clk_s.value == 1
+        next_int = self.div_int_reg
+        next_num = self.div_num_reg
+        next_den = self.div_den_reg
+        next_counter = self.clk_s_counter
+        next_clk_s_prev = self.clk_s_prev
+
+        if item.clk_f:
+
+            if hard_reset:
+                next_int = div_int
+                next_num = div_num
+                next_den = div_den
+
+                next_clk_s_prev = False
+                next_counter = 0
+
+            else:
+                next_clk_s_prev = self.clk_s
+
+                if (
+                    (self.clk_s and not self.clk_s_prev)
+                    or div_jittered == 1
+                ):
+                    if self.clk_s_counter == ((self.div_den_reg - 1) & self.mask):
+                        next_counter = 0
+
+                        if clock_change:
+                            next_int = div_int
+                            next_num = div_num
+                            next_den = div_den
+
+                    else:
+                        next_counter = (self.clk_s_counter + 1) & self.mask
+
+        # ---------------------------------------------------------
+        # Instantiated clock_divider
+        #
+        # This always_ff executes on BOTH edges.
+        # It sees the OLD fractional divider state.
+        # ---------------------------------------------------------
+
+        real_div = (div_jittered - 1) & self.mask
+
+        if hard_reset or div_jittered == 0:
+            self.counter = self.mask
+            self.clk_s = False
+            self.real_div_reg = real_div
+            self.invert_polarity_reg = bool(item.invert_polarity)
+
+        else:
+            change_clock = (
+                real_div != self.real_div_reg
+                or bool(item.invert_polarity) != self.invert_polarity_reg
+            )
+
+            if self.counter == self.real_div_reg:
+
+                if change_clock and not self.clk_s:
+
+                    if bool(item.clk_f) == (not bool(item.invert_polarity)):
+                        self.counter = 0
+                        self.clk_s = not self.clk_s
+                        self.real_div_reg = real_div
+                        self.invert_polarity_reg = bool(item.invert_polarity)
+
+                    # Otherwise, hold all registers.
+
                 else:
-                    assert dut.clk_s.value == 0
+                    self.counter = 0
+                    self.clk_s = not self.clk_s
 
-        for _ in range(fractional_clock_period_qtty):
-            for i in range(expected_fractional_clock_period_ps):
-                await Timer(1, "ps")
-                # Clock should be up the first half of the period and down the second half
-                if i < expected_fractional_clock_period_ps / 2:
-                    assert dut.clk_s.value == 1
-                else:
-                    assert dut.clk_s.value == 0
+            else:
+                self.counter = (self.counter + 1) & self.mask
 
-    expected_complete_clock_period_ps = (
-        expected_integer_clock_period_ps * (div_den - div_num)
-        + div_num * expected_fractional_clock_period_ps
-    )
-    return expected_complete_clock_period_ps
+        # ---------------------------------------------------------
+        # Commit fractional divider registers (NBA equivalent)
+        # ---------------------------------------------------------
+
+        self.div_int_reg = next_int
+        self.div_num_reg = next_num
+        self.div_den_reg = next_den
+
+        self.clk_s_counter = next_counter
+        self.clk_s_prev = next_clk_s_prev
+
+        return self.clk_s
 
 
-@cocotb.test(timeout_time=10, timeout_unit="us")
-async def test_divider(dut):
-    Clock(dut.clk_f, CLOCK_T_PS, "ps").start()
+class CLockBfm(Bfm):
+    async def reset(self):
+        await FallingEdge(self.dut.clk_f)
+        self.dut.div_int.value = 0
+        self.dut.div_num.value = 0
+        self.dut.div_den.value = 0
+        self.dut.invert_polarity.value = 0
+        self.dut.rstN.value = 0
+        await FallingEdge(self.dut.clk_f)
+        self.dut.rstN.value = 1
 
-    div_width = int(dut.DIV_WIDTH.value)
-    max_div = (2**div_width) - 1
+    def on_start(self):
+        clock_period_ns = random.randint(2, 24)
+        Clock(cocotb.top.clk_f, clock_period_ns, "ns").start()
 
-    await FallingEdge(dut.clk_f)
-    dut.rstN.value = 0
+        config_db_set("CLOCK_T_NS", clock_period_ns)
 
-    await FallingEdge(dut.clk_f)
-    dut.rstN.value = 1
+        self.div_width = int(self.dut.DIV_WIDTH.value)
+        config_db_set("DIV_WIDTH", self.div_width)
 
-    div_int_values = []
-    div_den_values = []
-    div_num_values = []
+        config_db_set("MAX_DIV", (2**self.div_width) - 1)
 
-    # for i in range(100):
-    #     div_int = random.randint(2, 5)
-    #     div_num = random.randint(1, 5)
-    #     div_den = random.randint(div_num, div_num + 5)
-    #     div_int_values.append(div_int)
-    #     div_den_values.append(div_den)
-    #     div_num_values.append(div_num)
+    async def input_driver(self):
+        while True:
+            await FallingEdge(self.dut.clk_f)
+            try:
+                item = self.input_driver_queue.get_nowait()
+                self.dut.rstN.value = item.rstN
+                self.dut.div_int.value = item.div_int
+                self.dut.div_num.value = item.div_num
+                self.dut.div_den.value = item.div_den
+                self.dut.invert_polarity.value = item.invert_polarity
+            except QueueEmpty:
+                continue
 
-    # Some special cases:
-    2 + 1 / 2
-    div_int_values.append(2)
-    div_den_values.append(2)
-    div_num_values.append(1)
+    async def input_monitor(self):
+        """Since this is a time-sensitive application, sample the input on
+        rising and falling edge. Include the clock polarity to know when
+        you sampled it.
+        """
+        while True:
+            await First(RisingEdge(self.dut.clk_f), FallingEdge(self.dut.clk_f))
+            rstN = bool(self.dut.rstN.value)
+            div_int = int(self.dut.div_int.value)
+            div_num = int(self.dut.div_num.value)
+            div_den = int(self.dut.div_den.value)
+            invert_polarity = bool(self.dut.invert_polarity.value)
+            clk_f = bool(self.dut.clk_f.value)
+            item = ClockItem(rstN=rstN,
+                div_int=div_int, div_num=div_num, div_den=div_den,
+                invert_polarity=invert_polarity, clk_f=clk_f)
+            self.input_monitor_queue.put_nowait(item)
 
-    # # 1 + 1/3
-    # div_int_values.append(1)
-    # div_den_values.append(3)
-    # div_num_values.append(1)
+    async def output_monitor(self):
+        """Read the clock output every clock cycle."""
+        while True:
+            await First(RisingEdge(self.dut.clk_f), FallingEdge(self.dut.clk_f))
+            await Timer(1, "ps")
+            clk_s = bool(self.dut.clk_s.value)
+            self.output_monitor_queue.put_nowait(clk_s)
 
-    # 3 + 1/1 == 4
-    div_int_values.append(3)
-    div_den_values.append(1)
-    div_num_values.append(1)
 
-    # # 1 + 0/1 == 1, should see a copy of the input clock
-    # div_int_values.append(1)
-    # div_den_values.append(1)
-    # div_num_values.append(0)
+class ClockSequence(Sequence):
+    def items(self) -> list[ClockItem]:
+        max_div = config_db_get("MAX_DIV")
+        out = []
+        for i in range(50):
+            div_int = random.randint(0, max_div)
+            div_num = random.randint(0, max_div)
+            div_den = random.randint(0, max_div)
+            invert_polarity = random.randint(0, 1)
+            item = ClockItem(div_int=div_int, div_num=div_num,
+                div_den=div_den, invert_polarity=invert_polarity)
+            out.append(item)
 
-    expected_clock_period = 8
-    for div_int, div_den, div_num in zip(div_int_values, div_den_values, div_num_values):
-        # Change input in a random time
-        wait = random.randint(3, 3)
-        await Timer(wait, "ps")
-        dut.div_int.value = div_int
-        dut.div_den.value = div_den
-        dut.div_num.value = div_num
-        dut.pol.value = 0
-        await Timer(expected_clock_period - wait, "ps")
-        expected_clock_period = await check_clock_period(dut)
+        return out
+
+
+# class CoverageEnum(Enum):
+#     DIV_1 = 0,
+#     DIV_MAX = 1,
+#     POL_0_TO_POL_1 = 2,
+#     POL_1_TO_POL_0 = 3,
+#     TWO_POL_0 = 4,
+#     TWO_POL_1 = 5,
+#     SAME_DIV_DIFFERENT_POL = 6
+
+# class ClockCoverage(Coverage):
+#     coverage_enum = CoverageEnum
+#     min_coverage_percentage = 80
+
+#     def on_start(self):
+#         self.last_div = 0
+#         self.last_pol = 0
+#         self.div_max = config_db_get("MAX_DIV")
+
+#     def item_to_coverage(self, item: ClockItem, output) -> list[CoverageEnum]:
+#         result = []
+#         if item.div == 1:
+#             result.append(CoverageEnum.DIV_1)
+#         elif item.div == self.div_max:
+#             result.append(CoverageEnum.DIV_MAX)
+
+#         if (item.div != self.last_div):
+#             if (self.last_pol == 0 and item.invert_polarity == 0):
+#                 result.append(CoverageEnum.TWO_POL_0)
+
+#             elif (self.last_pol == 0 and item.invert_polarity == 1):
+#                 result.append(CoverageEnum.POL_0_TO_POL_1)
+
+#             elif (self.last_pol == 1 and item.invert_polarity == 0):
+#                 result.append(CoverageEnum.POL_1_TO_POL_0)
+
+#             elif (self.last_pol == 1 and item.invert_polarity == 1):
+#                 result.append(CoverageEnum.TWO_POL_1)
+
+
+#         if (item.div == self.last_div and self.last_pol != item.invert_polarity):
+#             result.append(CoverageEnum.SAME_DIV_DIFFERENT_POL)
+
+#         self.last_div = item.div
+#         self.last_pol = item.invert_polarity
+
+#         return result
+
+
+@pyuvm.test()
+class Test(Tester):
+    bfm = CLockBfm
+    golden_ref = FractionalClockDividerGF
+    sequence = ClockSequence
+    end_delay_ns = 200
+    #coverage = ClockCoverage
