@@ -51,52 +51,41 @@ class ClockItem(Item):
         delay_ps = random.randint(slow_clock_t_ps + 1, (slow_clock_t_ps + 1)*3)
         await Timer(delay_ps, "ps")
 
-class ClockDividerGF(GoldenRef):
+class ClockDividerGRef(GoldenRef):
     def __init__(self):
-
-        div_width = config_db_get("DIV_WIDTH")
-        self.mask = (1 << div_width) - 1
-
-        self.counter = self.mask
-        self.real_div_reg = 0
-        self.invert_polarity_reg = False
+        self.counter = 0
+        self.div = 0
+        self.invert_polarity = False
         self.clk_s = False
 
     def run(self, item: ClockItem) -> bool:
         """Return the state of the slow clock clk_s."""
 
-        real_div = (item.div - 1) & self.mask
-
         # Reset
         if not item.rstN or item.div == 0:
-            self.counter = self.mask
+            self.div = item.div
+            self.invert_polarity = item.invert_polarity
+            self.counter = item.div - 1
             self.clk_s = False
-            self.real_div_reg = real_div
-            self.invert_polarity_reg = item.invert_polarity
             return self.clk_s
 
         change_clock = (
-            (real_div != self.real_div_reg)
-            or (item.invert_polarity != self.invert_polarity_reg)
-            or (item.div == 0)
+            (item.div != self.div)
+            or (item.invert_polarity != self.invert_polarity)
         )
 
-        if self.counter == self.real_div_reg:
-
-            if change_clock and not self.clk_s:
-
-                if item.clk_f == (not item.invert_polarity):
+        if (self.counter == self.div - 1):
+            if (change_clock and not self.clk_s):
+                if (item.clk_f == (not item.invert_polarity)):
                     self.counter = 0
                     self.clk_s = not self.clk_s
-                    self.real_div_reg = real_div
-                    self.invert_polarity_reg = item.invert_polarity
-
+                    self.div = item.div
+                    self.invert_polarity = item.invert_polarity
             else:
                 self.counter = 0
                 self.clk_s = not self.clk_s
-
         else:
-            self.counter = (self.counter + 1) & self.mask
+            self.counter += 1
 
         return self.clk_s
 
@@ -218,7 +207,7 @@ class ClockCoverage(Coverage):
 @pyuvm.test()
 class Test(Tester):
     bfm = CLockBfm
-    golden_ref = ClockDividerGF
+    golden_ref = ClockDividerGRef
     sequence = ClockSequence
     end_delay_ns = 200
     coverage = ClockCoverage

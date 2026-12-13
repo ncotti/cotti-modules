@@ -37,16 +37,18 @@ module clock_divider #(
 
     assign real_div = div - 1;
     assign change_clock = ((real_div != real_div_reg) ||
-        (invert_polarity_reg != invert_polarity) ||
-        (div == '0));
+        (invert_polarity_reg != invert_polarity));
 
     always_ff @(posedge clk_f, negedge clk_f) begin
         if (!rstN || div == 0) begin
-            counter <= '1;
+            counter <= real_div;
             clk_s <= 1'b0;
             real_div_reg <= real_div;
             invert_polarity_reg <= invert_polarity;
         end else begin
+            invert_polarity_reg <= invert_polarity_reg;
+            real_div_reg <= real_div_reg;
+
             if (counter == real_div_reg) begin
                 if (change_clock && ~clk_s) begin
                     if (clk_f == ~invert_polarity) begin
@@ -59,20 +61,14 @@ module clock_divider #(
                         // Wait until rising edge of clk_f
                         counter <= counter;
                         clk_s <= clk_s;
-                        real_div_reg <= real_div_reg;
-                        invert_polarity_reg <= invert_polarity_reg;
                     end
                 end else begin
                     counter <= '0;
                     clk_s <= ~clk_s;
-                    real_div_reg <= real_div_reg;
-                    invert_polarity_reg <= invert_polarity_reg;
                 end
             end else begin
                 counter <= counter + 1;
                 clk_s <= clk_s;
-                real_div_reg <= real_div_reg;
-                invert_polarity_reg <= invert_polarity_reg;
             end
         end
     end
