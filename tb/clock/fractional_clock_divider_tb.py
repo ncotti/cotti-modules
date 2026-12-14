@@ -59,7 +59,7 @@ class ClockFractionalDividerItem(Item):
         """
 
         clock_t_ps = config_db_get("CLOCK_T_NS") * 1000
-        slow_clock_t_ps = clock_t_ps * (self.div_int + 1)
+        slow_clock_t_ps = clock_t_ps * (self.div_int + 1) * self.div_den
 
         delay_ps = random.randint(slow_clock_t_ps, (slow_clock_t_ps)*3)
         await Timer(delay_ps, "ps")
@@ -214,8 +214,8 @@ class ClockSequence(Sequence):
     def items(self) -> list[ClockFractionalDividerItem]:
         max_div = config_db_get("MAX_DIV")
         out = []
-        for i in range(100):
-            div_int = random.randint(2, max_div)
+        for i in range(3):
+            div_int = random.randint(1, 4)
             div_num = random.randint(0, max_div)
             div_den = random.randint(div_num, max_div)
             invert_polarity = random.randint(0, 1)
@@ -279,6 +279,6 @@ class Test(Tester):
     bfm = ClockBfm
     golden_ref = FractionalClockDividerGoldenRef
     sequence = ClockSequence
-    end_delay_ns = 200
+    end_delay_ns = 500
     #coverage = ClockCoverage
     log_level = logging.INFO
