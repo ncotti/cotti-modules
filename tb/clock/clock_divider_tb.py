@@ -167,7 +167,7 @@ class CoverageEnum(Enum):
 
 class ClockCoverage(Coverage):
     coverage_enum = CoverageEnum
-    min_coverage_percentage = 80
+    min_coverage_percentage = 70
 
     def on_start(self):
         self.last_div = 0

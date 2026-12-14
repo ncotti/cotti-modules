@@ -29,8 +29,8 @@ module fractional_clock_divider #(
     assign hard_reset = (!rstN) ||
         (div_int_reg == 0) ||
         (div_den_reg == 0) ||
-        (div_num_reg >= div_den_reg) ||
-        (div_int_reg == '1 && div_num != 0);
+        (div_num_reg > div_den_reg) ||
+        (div_int_reg == '1);
 
     assign clock_change = div_int_reg != div_int ||
         div_den_reg != div_den ||

@@ -74,6 +74,7 @@ class FractionalClockDividerGoldenRef(GoldenRef):
         self.invert_polarity = 0
 
         self.clk_s_counter = 0
+        self.clk_s_prev = False
         self.clk_s = False
 
         self.clock_divider_golden_ref = ClockDividerGoldenRef()
@@ -87,8 +88,8 @@ class FractionalClockDividerGoldenRef(GoldenRef):
             (not item.rstN) or
             (self.div_int == 0) or
             (self.div_den == 0) or
-            (self.div_num >= self.div_den) or
-            (self.div_int == self.max_div and self.div_num != 0)
+            (self.div_num > self.div_den) or
+            (self.div_int == self.max_div)
         )
 
         clock_change = (
@@ -117,21 +118,17 @@ class FractionalClockDividerGoldenRef(GoldenRef):
                 self.invert_polarity = item.invert_polarity
 
                 self.clk_s = False
+                self.clk_s_prev = False
                 self.clk_s_counter = 0
 
             else:
-                if (clock_change and (self.clk_s_counter == self.div_den) and (not clk_s)):
+                if (clock_change and (self.clk_s_counter == self.div_den) and (not self.clk_s)):
                     self.div_int = item.div_int
                     self.div_den = item.div_den
                     self.div_num = item.div_num
                     self.invert_polarity = item.invert_polarity
                     self.clk_s_counter = 0
 
-                # print(self.clk_s_counter)
-                # print(clock_change)
-                # print(self.div_den)
-                # print(clk_s)
-                # print(div_jittered)
 
                 if (div_jittered == 1):
                     if (self.clk_s_counter == self.div_den):
@@ -139,13 +136,14 @@ class FractionalClockDividerGoldenRef(GoldenRef):
                     else:
                         self.clk_s_counter += 1
                 else:
-                    if (self.clk_s_counter == self.div_den and (not clk_s)):
+                    if (self.clk_s_counter == self.div_den and (not self.clk_s)):
                         self.clk_s_counter = 0
-                    elif (clk_s and (not self.clk_s)):
+                    elif (self.clk_s and (not self.clk_s_prev)):
                         self.clk_s_counter += 1
 
-                self.clk_s = clk_s
+                self.clk_s_prev = self.clk_s
 
+        self.clk_s = clk_s
         return clk_s
 
 
@@ -216,7 +214,7 @@ class ClockSequence(Sequence):
     def items(self) -> list[ClockFractionalDividerItem]:
         max_div = config_db_get("MAX_DIV")
         out = []
-        for i in range(3):
+        for i in range(100):
             div_int = random.randint(2, max_div)
             div_num = random.randint(0, max_div)
             div_den = random.randint(div_num, max_div)
@@ -283,4 +281,4 @@ class Test(Tester):
     sequence = ClockSequence
     end_delay_ns = 200
     #coverage = ClockCoverage
-    log_level = logging.DEBUG
+    log_level = logging.INFO
