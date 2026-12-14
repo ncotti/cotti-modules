@@ -23,7 +23,7 @@ from cotti_uvm import (
 ##? DIV_WIDTH=4
 
 
-class ClockItem(Item):
+class ClockDividerItem(Item):
     def __init__(self, rstN: bool = True, div: int = 0, invert_polarity: bool = False, clk_f: bool = False):
         super().__init__()
         self.rstN = rstN
@@ -51,14 +51,14 @@ class ClockItem(Item):
         delay_ps = random.randint(slow_clock_t_ps + 1, (slow_clock_t_ps + 1)*3)
         await Timer(delay_ps, "ps")
 
-class ClockDividerGRef(GoldenRef):
+class ClockDividerGoldenRef(GoldenRef):
     def __init__(self):
         self.counter = 0
         self.div = 0
         self.invert_polarity = False
         self.clk_s = False
 
-    def run(self, item: ClockItem) -> bool:
+    def run(self, item: ClockDividerItem) -> bool:
         """Return the state of the slow clock clk_s."""
 
         # Reset
@@ -131,7 +131,7 @@ class CLockBfm(Bfm):
             div = int(self.dut.div.value)
             invert_polarity = bool(self.dut.invert_polarity.value)
             clk_f = bool(self.dut.clk_f.value)
-            item = ClockItem(rstN=rstN, div=div, invert_polarity=invert_polarity, clk_f=clk_f)
+            item = ClockDividerItem(rstN=rstN, div=div, invert_polarity=invert_polarity, clk_f=clk_f)
             self.input_monitor_queue.put_nowait(item)
 
     async def output_monitor(self):
@@ -144,13 +144,13 @@ class CLockBfm(Bfm):
 
 
 class ClockSequence(Sequence):
-    def items(self) -> list[ClockItem]:
+    def items(self) -> list[ClockDividerItem]:
         max_div = config_db_get("MAX_DIV")
         out = []
         for i in range(50):
             div = random.randint(0, max_div)
             invert_polarity = random.randint(0, 1)
-            item = ClockItem(div=div, invert_polarity=invert_polarity)
+            item = ClockDividerItem(div=div, invert_polarity=invert_polarity)
             out.append(item)
 
         return out
@@ -174,7 +174,7 @@ class ClockCoverage(Coverage):
         self.last_pol = 0
         self.div_max = config_db_get("MAX_DIV")
 
-    def item_to_coverage(self, item: ClockItem, output) -> list[CoverageEnum]:
+    def item_to_coverage(self, item: ClockDividerItem, output) -> list[CoverageEnum]:
         result = []
         if item.div == 1:
             result.append(CoverageEnum.DIV_1)
@@ -207,7 +207,7 @@ class ClockCoverage(Coverage):
 @pyuvm.test()
 class Test(Tester):
     bfm = CLockBfm
-    golden_ref = ClockDividerGRef
+    golden_ref = ClockDividerGoldenRef
     sequence = ClockSequence
     end_delay_ns = 200
     coverage = ClockCoverage
