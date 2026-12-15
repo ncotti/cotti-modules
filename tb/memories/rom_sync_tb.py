@@ -15,8 +15,9 @@ from cotti_uvm import (
     config_db_get,
     config_db_set,
     read_hex,
+    Bfm
 )
-from cotti_uvm.bfm import Bfm
+from rom_async_tb import RomGoldenRef
 
 ##? DATA_WIDTH=32 ADDR_WIDTH_WORDS=4 ROM_FILE="tb/memories/hex/rom_w32_l4.hex"
 ##? DATA_WIDTH=16 ADDR_WIDTH_WORDS=5 ROM_FILE="tb/memories/hex/rom_w16_l5.hex"
@@ -33,14 +34,6 @@ class RomItem(Item):
 
     def __str__(self):
         return f"raddr: {self.raddr}"
-
-
-ROM = []
-
-
-def golden_ref(item: RomItem):
-    """ROM's golden reference function"""
-    return ROM[item.raddr]
 
 
 class RomBfm(Bfm):
@@ -83,11 +76,10 @@ class RomBfm(Bfm):
         self.data_width = int(self.dut.DATA_WIDTH.value)
         self.rom_size = 2 ** int(self.dut.ADDR_WIDTH_WORDS.value)
 
+        rom_file = self.dut.ROM_FILE.value.decode("utf-8")
         config_db_set("DATA_WIDTH", self.data_width)
         config_db_set("ROM_SIZE", self.rom_size)
-
-        global ROM
-        ROM = read_hex(self.dut.ROM_FILE.value.decode("utf-8"))
+        config_db_set("ROM_FILE", rom_file)
 
 
 class CoverageEnum(Enum):
@@ -125,7 +117,7 @@ class SweepSeq(Sequence):
 @pyuvm.test()
 class SweepTest(Tester):
     bfm = RomBfm
-    golden_ref = golden_ref
+    golden_ref = RomGoldenRef
     sequence = SweepSeq
     coverage = RomCoverage
     end_delay_ns = 10

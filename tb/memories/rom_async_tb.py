@@ -34,7 +34,7 @@ class RomItem(Item):
     def __str__(self):
         return f"raddr: {self.raddr}"
 
-class RomAsyncGoldenRef(GoldenRef):
+class RomGoldenRef(GoldenRef):
     def __init__(self):
         self.rom = read_hex(config_db_get("ROM_FILE"))
 
@@ -121,7 +121,7 @@ class SweepSeq(Sequence):
 @pyuvm.test()
 class SweepTest(Tester):
     bfm = RomBfm
-    golden_ref = RomAsyncGoldenRef
+    golden_ref = RomGoldenRef
     sequence = SweepSeq
     coverage = RomCoverage
     end_delay_ns = 10
