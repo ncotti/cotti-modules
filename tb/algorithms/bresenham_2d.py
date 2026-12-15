@@ -19,6 +19,7 @@ from cotti_uvm import (
     config_db_get,
     config_db_set,
     signed,
+    GoldenRef
 )
 
 
@@ -47,9 +48,9 @@ class LineItem(Item):
         self.start = start
         self.extra_start_cycles = extra_start_cycles
 
-    async def delay(self, item) -> None:
-        dx = abs(item.x1 - item.x0)
-        dy = abs(item.y1 - item.y0)
+    async def delay(self) -> None:
+        dx = abs(self.x1 - self.x0)
+        dy = abs(self.y1 - self.y0)
 
         line_length = max(dx, dy) + 1
 
@@ -77,9 +78,9 @@ class LineItem(Item):
 class JITLine(LineItem):
     """Just-In-Time line. This line has zero delay after the line finishes."""
 
-    async def delay(self, item) -> None:
-        dx = abs(item.x1 - item.x0)
-        dy = abs(item.y1 - item.y0)
+    async def delay(self) -> None:
+        dx = abs(self.x1 - self.x0)
+        dy = abs(self.y1 - self.y0)
 
         line_length = max(dx, dy) + 1
 
@@ -90,9 +91,9 @@ class JITLine(LineItem):
 class QuickLine(LineItem):
     """This line has less delay than one required for the line to finish."""
 
-    async def delay(self, item) -> None:
-        dx = abs(item.x1 - item.x0)
-        dy = abs(item.y1 - item.y0)
+    async def delay(self) -> None:
+        dx = abs(self.x1 - self.x0)
+        dy = abs(self.y1 - self.y0)
 
         line_length = max(dx, dy) + 1
 
@@ -107,16 +108,15 @@ class ZeroDelayLine(LineItem):
 
     Useful for modifying the input while a line is being drawn."""
 
-    async def delay(self, item) -> None:
+    async def delay(self) -> None:
         pass
 
-
-def golden_ref(item: LineItem) -> list[(int, int)]:
-    if item.start:
-        return list(bresenham(x0=item.x0, x1=item.x1, y0=item.y0, y1=item.y1))
-    else:
-        return []
-
+class BresenhamGoldenRef(GoldenRef):
+    def run(self, item: LineItem) -> list[(int, int)]:
+        if item.start:
+            return list(bresenham(x0=item.x0, x1=item.x1, y0=item.y0, y1=item.y1))
+        else:
+            return []
 
 class BresenhamBfm(Bfm):
     def on_start(self):
@@ -391,7 +391,7 @@ class InterruptSeq(Sequence):
 @pyuvm.test()
 class FunctionalTest(Tester):
     bfm = BresenhamBfm
-    golden_ref = golden_ref
+    golden_ref = BresenhamGoldenRef
     sequence = [CircularSeq, DiagonalSeq, SamePointSeq, RandomSeq]
     coverage = BresenhamCoverage
     end_delay_ns = 50
@@ -400,16 +400,16 @@ class FunctionalTest(Tester):
 @pyuvm.test()
 class ModifiedInput(Tester):
     bfm = BresenhamBfm
-    golden_ref = golden_ref
+    golden_ref = BresenhamGoldenRef
     sequence = ModifiedInputSeq
     end_delay_ns = 50
 
 
-# This is working, but the tb makes it fail because it never receives a
-# "last signal" at the end
+# # This is working, but the tb makes it fail because it never receives a
+# # "last signal" at the end
 # @pyuvm.test()
 # class InterruptedLine(Tester):
 #     bfm = BresenhamBfm
-#     golden_ref = golden_ref
+#     golden_ref = BresenhamGoldenRef
 #     sequence = InterruptSeq
 #     end_delay_ns = 200
