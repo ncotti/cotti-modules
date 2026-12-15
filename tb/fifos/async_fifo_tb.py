@@ -12,6 +12,7 @@ from cocotb.triggers import FallingEdge, First, RisingEdge, Timer, gather
 from cotti_uvm import (
     Bfm,
     Coverage,
+    GoldenRef,
     Item,
     Sequence,
     Tester,
@@ -81,86 +82,83 @@ class FifoOut:
     def __str__(self):
         return f"Rdata: {self.rdata:#X}, wnum: {self.wnum}, rnum: {self.rnum}, rempty: {self.rempty}, wfull: {self.wfull}"
 
+class AsyncFifoGoldenRef(GoldenRef):
+    def __init__(self):
+        self.fifo = []
 
-FIFO = []
-LAST_FIFO_OUTPUT = 0
+        self.wnum = 0
+        self.rnum = 0
+        self.fifo_output = 0
 
-# Pipelined total reads and writes
-TOTAL_WRITES = 0
-TOTAL_WRITES_X = 0
-TOTAL_WRITES_SYNC = 0
-TOTAL_READS = 0
-TOTAL_READS_X = 0
-TOTAL_READS_SYNC = 0
-LAST_RNUM = 0
-LAST_WNUM = 0
+        # Pipelined total writes
+        self.total_writes = 0
+        self.total_writes_x = 0
+        self.total_writes_sync = 0
 
+        # Pipelined total reads
+        self.total_reads = 0
+        self.total_reads_x = 0
+        self.total_reads_sync = 0
 
-def golden_ref(items: FifoItem | list[FifoItem]) -> FifoOut:
-    global FIFO
-    global LAST_FIFO_OUTPUT
-    global TOTAL_READS, TOTAL_READS_X, TOTAL_READS_SYNC
-    global TOTAL_WRITES, TOTAL_WRITES_X, TOTAL_WRITES_SYNC
-    global LAST_WNUM, LAST_RNUM
+    def run(self, items: FifoItem | list[FifoItem]) -> FifoOut:
+        size_words = config_db_get("SIZE_WORDS")
+        prev_total_reads = self.total_reads
+        prev_total_writes = self.total_writes
 
-    size_words = config_db_get("SIZE_WORDS")
-    prev_total_reads = TOTAL_READS
-    prev_total_writes = TOTAL_WRITES
+        if not isinstance(items, list):
+            items = [items]
 
-    if not isinstance(items, list):
-        items = [items]
+        # FIFO read/write
+        rdata = self.fifo_output
+        for item in items:
+            if item.read_op:
+                # Read operation. Only use read signals.
+                if not item.rstN:
+                    self.total_reads = 0
+                    rdata = 0
+                elif item.rpop and self.rnum > 0:
+                    rdata = self.fifo.pop(0)
+                    self.total_reads += 1
 
-    # FIFO read/write
-    rdata = LAST_FIFO_OUTPUT
-    for item in items:
-        if item.read_op:
-            # Read operation. Only use read signals.
-            if not item.rstN:
-                TOTAL_READS = 0
-                rdata = 0
-            elif item.rpop and LAST_RNUM > 0:
-                rdata = FIFO.pop(0)
-                TOTAL_READS += 1
-
-        else:
-            # Write operation. Only use write signals.
-            if not item.rstN:
-                TOTAL_WRITES = 0
-                prev_total_writes = 0
-                FIFO = []
-            elif item.wpush and LAST_WNUM < size_words:
-                FIFO.append(item.wdin)
-                TOTAL_WRITES += 1
-
-    # Updated values after rising edge
-    for item in items:
-        if item.read_op:
-            if not item.rstN:
-                LAST_RNUM = 0
-                TOTAL_WRITES_SYNC = 0
-                TOTAL_WRITES_X = 0
             else:
-                LAST_RNUM = TOTAL_WRITES_SYNC - TOTAL_READS
-                TOTAL_WRITES_SYNC = TOTAL_WRITES_X
-                TOTAL_WRITES_X = prev_total_writes
+                # Write operation. Only use write signals.
+                if not item.rstN:
+                    self.total_writes = 0
+                    prev_total_writes = 0
+                    self.fifo = []
+                elif item.wpush and self.wnum < size_words:
+                    self.fifo.append(item.wdin)
+                    self.total_writes += 1
 
-        else:
-            if not item.rstN:
-                LAST_WNUM = 0
-                TOTAL_READS_SYNC = 0
-                TOTAL_READS_X = 0
+        # Updated values after rising edge
+        for item in items:
+            if item.read_op:
+                if not item.rstN:
+                    self.rnum = 0
+                    self.total_writes_x = 0
+                    self.total_writes_sync = 0
+                else:
+                    self.rnum = self.total_writes_sync - self.total_reads
+                    self.total_writes_sync = self.total_writes_x
+                    self.total_writes_x = prev_total_writes
+
             else:
-                LAST_WNUM = TOTAL_WRITES - TOTAL_READS_SYNC
-                TOTAL_READS_SYNC = TOTAL_READS_X
-                TOTAL_READS_X = prev_total_reads
+                if not item.rstN:
+                    self.wnum = 0
+                    self.total_reads_sync = 0
+                    self.total_reads_x = 0
+                else:
+                    self.wnum = self.total_writes - self.total_reads_sync
+                    self.total_reads_sync = self.total_reads_x
+                    self.total_reads_x = prev_total_reads
 
-    assert len(FIFO) <= size_words
+        assert len(self.fifo) <= size_words
 
-    LAST_FIFO_OUTPUT = rdata
-    rempty = LAST_RNUM == 0
-    wfull = LAST_WNUM == size_words
+        self.fifo_output = rdata
+        rempty = self.rnum == 0
+        wfull = self.wnum == size_words
 
-    return FifoOut(rdata=rdata, rempty=rempty, wfull=wfull, rnum=LAST_RNUM, wnum=LAST_WNUM)
+        return FifoOut(rdata=rdata, rempty=rempty, wfull=wfull, rnum=self.rnum, wnum=self.wnum)
 
 
 class FifoBfm(Bfm):
@@ -371,6 +369,6 @@ class RandomSeq(Sequence):
 @pyuvm.test()
 class RandomTest(Tester):
     bfm = FifoBfm
-    golden_ref = golden_ref
+    golden_ref = AsyncFifoGoldenRef
     sequence = RandomSeq
     coverage = FifoCoverage
