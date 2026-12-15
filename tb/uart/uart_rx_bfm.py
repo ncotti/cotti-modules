@@ -10,6 +10,7 @@ from cocotb.simtime import get_sim_time
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
+    GoldenRef,
     Item,
 )
 
@@ -40,7 +41,7 @@ class UartRxItem(Item):
     def __str__(self):
         return f"T: {self.timestamp_ns}ns; din: {self.din:#X}"
 
-    async def delay(self, item):
+    async def delay(self):
         for i in range(random.randint(0, 20)):
             await FallingEdge(self.dut.clk)
 
@@ -157,22 +158,23 @@ class UartRxBfm(Bfm):
                 self.output_monitor_queue.put_nowait((dout, parity_error))
 
 
-def uart_rx_golden_ref(item: Item) -> tuple[int, bool]:
-    """UART RX golden ref.
+class UartRxGoldenRef(GoldenRef):
+    def run(self, item: Item) -> tuple[int, bool]:
+        """UART RX golden ref.
 
-    It receives the data that was meant to be transmitted by the UART, and
-    assumes that the same data will be seen at the output, while also
-    calculating the expected parity bit.
+        It receives the data that was meant to be transmitted by the UART, and
+        assumes that the same data will be seen at the output, while also
+        calculating the expected parity bit.
 
-    The input item must have the following member variables:
-    * `rstN`: Negative asserted synchronous reset.
-    * `din[7:0]`: Data that was sent through the UART.
+        The input item must have the following member variables:
+        * `rstN`: Negative asserted synchronous reset.
+        * `din[7:0]`: Data that was sent through the UART.
 
-    Returns (dout, parity_error), where `dout[8:0]` is the received dataframe
-    and `parity_error` indicates whether the parity bit was correct or not.
-    """
-    if (not item.rstN):
-        return (0, False)
+        Returns (dout, parity_error), where `dout[8:0]` is the received dataframe
+        and `parity_error` indicates whether the parity bit was correct or not.
+        """
+        if (not item.rstN):
+            return (0, False)
 
-    else:
-        return (item.din, get_parity(item.din))
+        else:
+            return (item.din, get_parity(item.din))

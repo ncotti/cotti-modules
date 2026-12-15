@@ -8,7 +8,7 @@ from cotti_uvm import (
     Sequence,
     Tester,
 )
-from uart_rx_bfm import UartRxBfm, UartRxItem, uart_rx_golden_ref
+from uart_rx_bfm import UartRxBfm, UartRxGoldenRef, UartRxItem
 
 
 class RandomSeq(Sequence):
@@ -27,6 +27,6 @@ class RandomSeq(Sequence):
 @pyuvm.test()
 class RandomTest(Tester):
     bfm = UartRxBfm
-    golden_ref = uart_rx_golden_ref
+    golden_ref = UartRxGoldenRef
     sequence = RandomSeq
     end_delay_ns = 1000

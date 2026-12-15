@@ -19,7 +19,9 @@ package uart_h;
     } uart_regs_t;
 
     /* verilator lint_off UNUSEDSIGNAL */
-    const uart_regs_t default_uart_regs = '{
+    const
+    uart_regs_t
+    default_uart_regs = '{
         UART_VERSION_REG: 32'habc,
         UART_DATA_REG: '0,
         UART_STATUS_REG: '0,

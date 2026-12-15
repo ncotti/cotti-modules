@@ -105,15 +105,15 @@ module uart_rx (
         end else begin
             case (st)
                 ST_START: dout_reg <= '0;
-                ST_BIT0: dout_reg[0] <= rxd_avg;
-                ST_BIT1: dout_reg[1] <= rxd_avg;
-                ST_BIT2: dout_reg[2] <= rxd_avg;
-                ST_BIT3: dout_reg[3] <= rxd_avg;
-                ST_BIT4: dout_reg[4] <= rxd_avg;
-                ST_BIT5: dout_reg[5] <= rxd_avg;
-                ST_BIT6: dout_reg[6] <= rxd_avg;
-                ST_BIT7: dout_reg[7] <= rxd_avg;
-                default: dout_reg <= dout_reg;
+                ST_BIT0:  dout_reg[0] <= rxd_avg;
+                ST_BIT1:  dout_reg[1] <= rxd_avg;
+                ST_BIT2:  dout_reg[2] <= rxd_avg;
+                ST_BIT3:  dout_reg[3] <= rxd_avg;
+                ST_BIT4:  dout_reg[4] <= rxd_avg;
+                ST_BIT5:  dout_reg[5] <= rxd_avg;
+                ST_BIT6:  dout_reg[6] <= rxd_avg;
+                ST_BIT7:  dout_reg[7] <= rxd_avg;
+                default:  dout_reg <= dout_reg;
             endcase
         end
     end

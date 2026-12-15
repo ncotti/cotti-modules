@@ -13,8 +13,8 @@
 /// * 1 or 2 stop bits.
 /// * Parity control.
 module uart #(
-    parameter int FIFO_SIZE=32
-)(
+    parameter int FIFO_SIZE = 32
+) (
     input logic clk,
     input logic rstN,
     input logic [31:0] reg_addr,
@@ -44,7 +44,7 @@ module uart #(
     uart_regs_t regs;
 
     assign fifo_tx_wpush = (we && reg_addr == 32'h4);
-    assign fifo_tx_rpop = (~fifo_tx_rempty & uart_tx_ready);
+    assign fifo_tx_rpop  = (~fifo_tx_rempty & uart_tx_ready);
 
     always_ff @(posedge clk_uart_x16) begin
         uart_tx_valid <= fifo_tx_rpop;
@@ -60,11 +60,11 @@ module uart #(
             // Register writing from outside
             if (we) begin
                 case (reg_addr)
-                    32'h8: regs.UART_STATUS_REG <= reg_din;
-                    32'hC: regs.UART_FLAG_REG <= reg_din;
-                    32'h10: regs.UART_INTEGER_DIV <= reg_din;
-                    32'h14: regs.UART_FRACTIONAL_NUM_DIV <= reg_din;
-                    32'h18: regs.UART_FRACTIONAL_DEN_DIV <= reg_din;
+                    32'h8:   regs.UART_STATUS_REG <= reg_din;
+                    32'hC:   regs.UART_FLAG_REG <= reg_din;
+                    32'h10:  regs.UART_INTEGER_DIV <= reg_din;
+                    32'h14:  regs.UART_FRACTIONAL_NUM_DIV <= reg_din;
+                    32'h18:  regs.UART_FRACTIONAL_DEN_DIV <= reg_din;
                     default: ;
                 endcase
             end
@@ -99,13 +99,13 @@ module uart #(
             reg_dout = '0;
         end else begin
             case (reg_addr)
-                32'h0: reg_dout = regs.UART_VERSION_REG;
-                32'h4: reg_dout = regs.UART_DATA_REG;
-                32'h8: reg_dout = regs.UART_STATUS_REG;
-                32'hC: reg_dout = regs.UART_FLAG_REG;
-                32'h10: reg_dout = regs.UART_INTEGER_DIV;
-                32'h14: reg_dout = regs.UART_FRACTIONAL_NUM_DIV;
-                32'h18: reg_dout = regs.UART_FRACTIONAL_DEN_DIV;
+                32'h0:   reg_dout = regs.UART_VERSION_REG;
+                32'h4:   reg_dout = regs.UART_DATA_REG;
+                32'h8:   reg_dout = regs.UART_STATUS_REG;
+                32'hC:   reg_dout = regs.UART_FLAG_REG;
+                32'h10:  reg_dout = regs.UART_INTEGER_DIV;
+                32'h14:  reg_dout = regs.UART_FRACTIONAL_NUM_DIV;
+                32'h18:  reg_dout = regs.UART_FRACTIONAL_DEN_DIV;
                 default: reg_dout = '0;
             endcase
         end
@@ -119,7 +119,7 @@ module uart #(
         .div_int(div_int),
         .div_num(div_num),
         .div_den(div_den),
-        .pol(1'b0),
+        .invert_polarity(1'b0),
         .clk_s(clk_uart_x16)
     );
 
@@ -127,29 +127,29 @@ module uart #(
         .DATA_WIDTH(8),
         .SIZE_WORDS(FIFO_SIZE)
     ) tx_fifo_i (
-        .rclk(clk_uart_x16),
-        .wclk(clk),
-        .rstN(rstN),
-        .wdin(reg_din[7:0]),
-        .wpush(fifo_tx_wpush),
-        .rpop(fifo_tx_rpop),
-        .rdata(tx_uart_din),
+        .rclk  (clk_uart_x16),
+        .wclk  (clk),
+        .rstN  (rstN),
+        .wdin  (reg_din[7:0]),
+        .wpush (fifo_tx_wpush),
+        .rpop  (fifo_tx_rpop),
+        .rdata (tx_uart_din),
         .rempty(fifo_tx_rempty),
         /* verilator lint_off PINCONNECTEMPTY */
-        .wfull(),
+        .wfull (),
         /* verilator lint_off PINCONNECTEMPTY */
-        .rnum(),
+        .rnum  (),
         /* verilator lint_off PINCONNECTEMPTY */
-        .wnum()
+        .wnum  ()
     );
 
     uart_tx uart_tx_i (
-        .clk(clk_uart_x16),
-        .rstN(rstN),
-        .din(tx_uart_din),
+        .clk  (clk_uart_x16),
+        .rstN (rstN),
+        .din  (tx_uart_din),
         .valid(uart_tx_valid),
         .ready(uart_tx_ready),
-        .txd(txd)
+        .txd  (txd)
     );
 
     // TBD: status control
@@ -158,4 +158,4 @@ module uart #(
 
 
 
-endmodule: uart
+endmodule : uart

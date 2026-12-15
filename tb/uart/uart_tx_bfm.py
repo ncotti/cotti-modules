@@ -10,12 +10,8 @@ from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     Item,
+    GoldenRef,
 )
-
-UART_DIN = 0
-UART_STARTED = False
-UART_CLOCK_COUNTER = 0
-UART_STATUS = 0
 
 # This is the max delay seen by a whole transaction, its x16 oversampling with
 # 11 stages: START, 8 BITS, PARITY, STOP
@@ -63,18 +59,18 @@ class UartTxItem(Item):
 class UartTxExactDelayItem(UartTxItem):
     """Exact delay to send consecutive items. If the UART is in "IDLE" state,
     the delay should be one extra cycle."""
-    async def delay(self, item):
+    async def delay(self):
         for i in range(TX_MAX_DELAY):
             await RisingEdge(self.dut.clk)
 
 class UartTxUnderDelayItem(UartTxItem):
-    async def delay(self, item):
+    async def delay(self):
         delay = random.randint(0, TX_MAX_DELAY - 1)
         for i in range(delay):
             await RisingEdge(self.dut.clk)
 
 class UartTxOverDelayItem(UartTxItem):
-    async def delay(self, item):
+    async def delay(self):
         delay = random.randint(TX_MAX_DELAY + 1, TX_MAX_DELAY + 10)
         for i in range(delay):
             await RisingEdge(self.dut.clk)
@@ -130,77 +126,80 @@ class UartTxBfm(Bfm):
             txd = bool(self.dut.txd.value)
             self.output_monitor_queue.put_nowait((ready, txd))
 
+class UartGoldenRef(GoldenRef):
+    def __init__(self):
+        self.clock_counter = 0
+        self.started = False
+        self.din = 0
 
-def uart_tx_golden_ref(item: UartTxItem) -> tuple[bool, bool]:
-    """UART TX golden reference.
+    def run(self, item: UartTxItem) -> tuple[bool, bool]:
+        """UART TX golden reference.
 
-    Mimics the serial output of an UART, with x16 oversampling clock.
+        Mimics the serial output of an UART, with x16 oversampling clock.
 
-    The input TX must have the following member variables:
-    * rstN: Negative asserted synchronous reset.
-    * valid: The DIN value is a valid one and will trigger dataframe if the DUT
-    * is ready.
-    * din[7:0]: Data to be sent through the UART interface.
+        The input TX must have the following member variables:
+        * rstN: Negative asserted synchronous reset.
+        * valid: The DIN value is a valid one and will trigger dataframe if the DUT
+        * is ready.
+        * din[7:0]: Data to be sent through the UART interface.
 
-    Returns `(ready, txd)`, where `ready` indicates that the DUT is ready
-    to receive a new dataframe, and `txd` is the serial output.
-    """
-    global UART_DIN, UART_STARTED, UART_CLOCK_COUNTER
-
-    if (not item.rstN):
-        UART_STARTED = False
-        UART_CLOCK_COUNTER = 0
-        return (True, True)
-
-    if (not UART_STARTED):
-        # ST_IDLE
-        if (item.valid):
-            # First clock cycle for ST_START
-            UART_STARTED = item.valid
-            UART_CLOCK_COUNTER = 0
-            UART_DIN = item.din
-            return (False, False)
-
-    else:
-        UART_CLOCK_COUNTER += 1
-        if (UART_CLOCK_COUNTER < 16*1):
-            # ST_START
-            return (False, False)
-        elif (UART_CLOCK_COUNTER < 16*2):
-            # BIT0
-            return (False, bool(UART_DIN & (1 << 0)))
-        elif (UART_CLOCK_COUNTER < 16*3):
-            # BIT1
-            return (False, bool(UART_DIN & (1 << 1)))
-        elif (UART_CLOCK_COUNTER < 16*4):
-            # BIT2
-            return (False, bool(UART_DIN & (1 << 2)))
-        elif (UART_CLOCK_COUNTER < 16*5):
-            # BIT3
-            return (False, bool(UART_DIN & (1 << 3)))
-        elif (UART_CLOCK_COUNTER < 16*6):
-            # BIT4
-            return (False, bool(UART_DIN & (1 << 4)))
-        elif (UART_CLOCK_COUNTER < 16*7):
-            # BIT5
-            return (False, bool(UART_DIN & (1 << 5)))
-        elif (UART_CLOCK_COUNTER < 16*8):
-            # BIT6
-            return (False, bool(UART_DIN & (1 << 6)))
-        elif (UART_CLOCK_COUNTER < 16*9):
-            # BIT7
-            return (False, bool(UART_DIN & (1 << 7)))
-        elif (UART_CLOCK_COUNTER < 16*10):
-            # PARITY BIT
-            return (False, get_parity(UART_DIN))
-        elif (UART_CLOCK_COUNTER < 16*11 - 1):
-            # STOP
-            return (False, True)
-        elif (UART_CLOCK_COUNTER == 16*11 - 1):
-            # In the last clock cycle of the stop signal, mark that we are ready
-            # to receive new values.
-            UART_STARTED = False
-            UART_CLOCK_COUNTER = 0
+        Returns `(ready, txd)`, where `ready` indicates that the DUT is ready
+        to receive a new dataframe, and `txd` is the serial output.
+        """
+        if (not item.rstN):
+            self.started = False
+            self.clock_counter = 0
             return (True, True)
 
-    return (True, True)
+        if (not self.started):
+            # ST_IDLE
+            if (item.valid):
+                # First clock cycle for ST_START
+                self.started = item.valid
+                self.clock_counter = 0
+                self.din = item.din
+                return (False, False)
+
+        else:
+            self.clock_counter += 1
+            if (self.clock_counter < 16*1):
+                # ST_START
+                return (False, False)
+            elif (self.clock_counter < 16*2):
+                # BIT0
+                return (False, bool(self.din & (1 << 0)))
+            elif (self.clock_counter < 16*3):
+                # BIT1
+                return (False, bool(self.din & (1 << 1)))
+            elif (self.clock_counter < 16*4):
+                # BIT2
+                return (False, bool(self.din & (1 << 2)))
+            elif (self.clock_counter < 16*5):
+                # BIT3
+                return (False, bool(self.din & (1 << 3)))
+            elif (self.clock_counter < 16*6):
+                # BIT4
+                return (False, bool(self.din & (1 << 4)))
+            elif (self.clock_counter < 16*7):
+                # BIT5
+                return (False, bool(self.din & (1 << 5)))
+            elif (self.clock_counter < 16*8):
+                # BIT6
+                return (False, bool(self.din & (1 << 6)))
+            elif (self.clock_counter < 16*9):
+                # BIT7
+                return (False, bool(self.din & (1 << 7)))
+            elif (self.clock_counter < 16*10):
+                # PARITY BIT
+                return (False, get_parity(self.din))
+            elif (self.clock_counter < 16*11 - 1):
+                # STOP
+                return (False, True)
+            elif (self.clock_counter == 16*11 - 1):
+                # In the last clock cycle of the stop signal, mark that we are ready
+                # to receive new values.
+                self.started = False
+                self.clock_counter = 0
+                return (True, True)
+
+        return (True, True)
