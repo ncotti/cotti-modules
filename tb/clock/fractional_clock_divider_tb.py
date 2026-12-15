@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
+import logging
 import random
 from enum import Enum
 
-import logging
-
 import cocotb
 import pyuvm
+from clock_divider_tb import ClockDividerGoldenRef, ClockDividerItem
 from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
@@ -22,9 +22,7 @@ from cotti_uvm import (
     config_db_set,
 )
 
-from clock_divider_tb import ClockDividerGoldenRef, ClockDividerItem
-
-##? DIV_WIDTH=4
+##? DIV_WIDTH=3
 
 class ClockFractionalDividerItem(Item):
     def __init__(self, rstN: bool = True,
@@ -59,7 +57,7 @@ class ClockFractionalDividerItem(Item):
         """
 
         clock_t_ps = config_db_get("CLOCK_T_NS") * 1000
-        slow_clock_t_ps = clock_t_ps * (self.div_int + 1) * self.div_den
+        slow_clock_t_ps = clock_t_ps * (self.div_int + 1) * (self.div_den + 1)
 
         delay_ps = random.randint(slow_clock_t_ps, (slow_clock_t_ps)*3)
         await Timer(delay_ps, "ps")
@@ -214,10 +212,10 @@ class ClockSequence(Sequence):
     def items(self) -> list[ClockFractionalDividerItem]:
         max_div = config_db_get("MAX_DIV")
         out = []
-        for i in range(3):
-            div_int = random.randint(1, 4)
+        for i in range(50):
+            div_int = random.randint(0, max_div)
             div_num = random.randint(0, max_div)
-            div_den = random.randint(div_num, max_div)
+            div_den = random.randint(0, max_div)
             invert_polarity = random.randint(0, 1)
             item = ClockFractionalDividerItem(div_int=div_int, div_num=div_num,
                 div_den=div_den, invert_polarity=invert_polarity)
@@ -226,52 +224,46 @@ class ClockSequence(Sequence):
         return out
 
 
-# class CoverageEnum(Enum):
-#     DIV_1 = 0,
-#     DIV_MAX = 1,
-#     POL_0_TO_POL_1 = 2,
-#     POL_1_TO_POL_0 = 3,
-#     TWO_POL_0 = 4,
-#     TWO_POL_1 = 5,
-#     SAME_DIV_DIFFERENT_POL = 6
+class CoverageEnum(Enum):
+    INT_EQ_ONE = 0
+    INT_EQ_MAX = 1
+    NUM_EQ_DEN = 2,
+    NUM_GT_DEN = 3,
+    NUM_LT_DEN = 4,
+    NUM_EQ_ZERO = 5,
+    DEN_EQ_ZERO = 6,
+    INT_EQ_MAX_MINUS_ONE = 7,
 
-# class ClockCoverage(Coverage):
-#     coverage_enum = CoverageEnum
-#     min_coverage_percentage = 80
+class ClockCoverage(Coverage):
+    coverage_enum = CoverageEnum
+    min_coverage_percentage = 80
 
-#     def on_start(self):
-#         self.last_div = 0
-#         self.last_pol = 0
-#         self.div_max = config_db_get("MAX_DIV")
+    def on_start(self):
+        self.div_max = config_db_get("MAX_DIV")
 
-#     def item_to_coverage(self, item: ClockFractionalDividerItem, output) -> list[CoverageEnum]:
-#         result = []
-#         if item.div == 1:
-#             result.append(CoverageEnum.DIV_1)
-#         elif item.div == self.div_max:
-#             result.append(CoverageEnum.DIV_MAX)
+    def item_to_coverage(self, item: ClockFractionalDividerItem, output) -> list[CoverageEnum]:
+        result = []
+        if item.div_int == 1:
+            result.append(CoverageEnum.INT_EQ_ONE)
+        elif item.div_int == self.div_max:
+            result.append(CoverageEnum.INT_EQ_MAX)
+        elif item.div_int == self.div_max - 1:
+            result.append(CoverageEnum.INT_EQ_MAX_MINUS_ONE)
 
-#         if (item.div != self.last_div):
-#             if (self.last_pol == 0 and item.invert_polarity == 0):
-#                 result.append(CoverageEnum.TWO_POL_0)
+        if (item.div_num == item.div_den):
+            result.append(CoverageEnum.NUM_EQ_DEN)
+        elif (item.div_num > item.div_den):
+            result.append(CoverageEnum.NUM_GT_DEN)
+        elif (item.div_num < item.div_den):
+            result.append(CoverageEnum.NUM_LT_DEN)
 
-#             elif (self.last_pol == 0 and item.invert_polarity == 1):
-#                 result.append(CoverageEnum.POL_0_TO_POL_1)
+        if (item.div_num == 0 and item.div_int != 0 and item.div_den != 0):
+            result.append(CoverageEnum.NUM_EQ_ZERO)
 
-#             elif (self.last_pol == 1 and item.invert_polarity == 0):
-#                 result.append(CoverageEnum.POL_1_TO_POL_0)
+        if (item.div_den == 0 and item.div_int != 0 and item.div_num != 0):
+            result.append(CoverageEnum.DEN_EQ_ZERO)
 
-#             elif (self.last_pol == 1 and item.invert_polarity == 1):
-#                 result.append(CoverageEnum.TWO_POL_1)
-
-
-#         if (item.div == self.last_div and self.last_pol != item.invert_polarity):
-#             result.append(CoverageEnum.SAME_DIV_DIFFERENT_POL)
-
-#         self.last_div = item.div
-#         self.last_pol = item.invert_polarity
-
-#         return result
+        return result
 
 
 @pyuvm.test()
@@ -280,5 +272,5 @@ class Test(Tester):
     golden_ref = FractionalClockDividerGoldenRef
     sequence = ClockSequence
     end_delay_ns = 500
-    #coverage = ClockCoverage
+    coverage = ClockCoverage
     log_level = logging.INFO

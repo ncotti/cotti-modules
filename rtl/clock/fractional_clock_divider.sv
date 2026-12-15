@@ -71,8 +71,7 @@ module fractional_clock_divider #(
                 end
             end else begin
                 if (clk_s_counter == div_den_reg && ~clk_s) begin
-                    clk_s_counter <= (clock_change && div_int == 1) ?
-                        '0 : '0;
+                    clk_s_counter <= '0;
                 end else if (clk_s & ~clk_s_prev) begin
                     clk_s_counter <= clk_s_counter + 1;
                 end else begin
