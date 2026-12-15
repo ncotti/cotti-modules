@@ -34,10 +34,12 @@ module clock_divider #(
     logic [DIV_WIDTH-1:0] real_div_reg;
     logic invert_polarity_reg;
     logic change_clock;
+    logic was_reset;
 
     assign real_div = div - 1;
     assign change_clock = ((real_div != real_div_reg) ||
-        (invert_polarity_reg != invert_polarity));
+        (invert_polarity_reg != invert_polarity) ||
+        (was_reset));
 
     always_ff @(posedge clk_f, negedge clk_f) begin
         if (!rstN || div == 0) begin
@@ -45,9 +47,11 @@ module clock_divider #(
             clk_s <= 1'b0;
             real_div_reg <= real_div;
             invert_polarity_reg <= invert_polarity;
+            was_reset <= 1'b1;
         end else begin
             invert_polarity_reg <= invert_polarity_reg;
             real_div_reg <= real_div_reg;
+            was_reset <= 1'b0;
 
             if (counter == real_div_reg) begin
                 if (change_clock && ~clk_s) begin
