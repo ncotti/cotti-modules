@@ -24,10 +24,17 @@ from cotti_uvm import (
 
 ##? DIV_WIDTH=3
 
+
 class ClockFractionalDividerItem(Item):
-    def __init__(self, rstN: bool = True,
-        div_int: int = 0, div_num: int = 0, div_den: int = 0,
-        invert_polarity: bool = False, clk_f: bool = False):
+    def __init__(
+        self,
+        rstN: bool = True,
+        div_int: int = 0,
+        div_num: int = 0,
+        div_den: int = 0,
+        invert_polarity: bool = False,
+        clk_f: bool = False,
+    ):
         super().__init__()
         self.rstN = rstN
         self.div_int = div_int
@@ -37,11 +44,12 @@ class ClockFractionalDividerItem(Item):
         self.clk_f = clk_f
 
     def __eq__(self, other) -> bool:
-        return ((self.rstN == other.rstN) and
-            (self.div_int == other.div_int) and
-            (self.div_num == self.div_num) and
-            (self.div_den == self.div_den) and
-            (self.invert_polarity == other.invert_polarity)
+        return (
+            (self.rstN == other.rstN)
+            and (self.div_int == other.div_int)
+            and (self.div_num == self.div_num)
+            and (self.div_den == self.div_den)
+            and (self.invert_polarity == other.invert_polarity)
         )
 
     def __str__(self) -> str:
@@ -59,7 +67,7 @@ class ClockFractionalDividerItem(Item):
         clock_t_ps = config_db_get("CLOCK_T_NS") * 1000
         slow_clock_t_ps = clock_t_ps * (self.div_int + 1) * (self.div_den + 1)
 
-        delay_ps = random.randint(slow_clock_t_ps, (slow_clock_t_ps)*3)
+        delay_ps = random.randint(slow_clock_t_ps, (slow_clock_t_ps) * 3)
         await Timer(delay_ps, "ps")
 
 
@@ -83,33 +91,36 @@ class FractionalClockDividerGoldenRef(GoldenRef):
         """Return the state of the slow clock clk_s."""
 
         hard_reset = (
-            (not item.rstN) or
-            (self.div_int == 0) or
-            (self.div_den == 0) or
-            (self.div_num > self.div_den) or
-            (self.div_int == self.max_div)
+            (not item.rstN)
+            or (self.div_int == 0)
+            or (self.div_den == 0)
+            or (self.div_num > self.div_den)
+            or (self.div_int == self.max_div)
         )
 
         clock_change = (
-            (self.div_int != item.div_int) or
-            (self.div_den != item.div_den) or
-            (self.div_num != item.div_num) or
-            (self.invert_polarity != item.invert_polarity)
+            (self.div_int != item.div_int)
+            or (self.div_den != item.div_den)
+            or (self.div_num != item.div_num)
+            or (self.invert_polarity != item.invert_polarity)
         )
 
-        if (self.clk_s_counter >= (self.div_den - self.div_num)):
+        if self.clk_s_counter >= (self.div_den - self.div_num):
             div_jittered = self.div_int + 1
         else:
             div_jittered = self.div_int
 
-        clock_divider_item = ClockDividerItem(rstN=(not hard_reset),
-            div=div_jittered, invert_polarity=self.invert_polarity, clk_f=item.clk_f)
+        clock_divider_item = ClockDividerItem(
+            rstN=(not hard_reset),
+            div=div_jittered,
+            invert_polarity=self.invert_polarity,
+            clk_f=item.clk_f,
+        )
 
         clk_s = self.clock_divider_golden_ref.run(clock_divider_item)
 
-
-        if (item.clk_f):
-            if (hard_reset):
+        if item.clk_f:
+            if hard_reset:
                 self.div_int = item.div_int
                 self.div_den = item.div_den
                 self.div_num = item.div_num
@@ -120,30 +131,28 @@ class FractionalClockDividerGoldenRef(GoldenRef):
                 self.clk_s_counter = 0
 
             else:
-                if (clock_change and (self.clk_s_counter == self.div_den) and (not self.clk_s)):
+                if clock_change and (self.clk_s_counter == self.div_den) and (not self.clk_s):
                     self.div_int = item.div_int
                     self.div_den = item.div_den
                     self.div_num = item.div_num
                     self.invert_polarity = item.invert_polarity
                     self.clk_s_counter = 0
 
-
-                if (div_jittered == 1):
-                    if (self.clk_s_counter == self.div_den):
+                if div_jittered == 1:
+                    if self.clk_s_counter == self.div_den:
                         self.clk_s_counter = 0
                     else:
                         self.clk_s_counter += 1
                 else:
-                    if (self.clk_s_counter == self.div_den and (not self.clk_s)):
+                    if self.clk_s_counter == self.div_den and (not self.clk_s):
                         self.clk_s_counter = 0
-                    elif (self.clk_s and (not self.clk_s_prev)):
+                    elif self.clk_s and (not self.clk_s_prev):
                         self.clk_s_counter += 1
 
                 self.clk_s_prev = self.clk_s
 
         self.clk_s = clk_s
         return clk_s
-
 
 
 class ClockBfm(Bfm):
@@ -194,9 +203,14 @@ class ClockBfm(Bfm):
             div_den = int(self.dut.div_den.value)
             invert_polarity = bool(self.dut.invert_polarity.value)
             clk_f = bool(self.dut.clk_f.value)
-            item = ClockFractionalDividerItem(rstN=rstN,
-                div_int=div_int, div_num=div_num, div_den=div_den,
-                invert_polarity=invert_polarity, clk_f=clk_f)
+            item = ClockFractionalDividerItem(
+                rstN=rstN,
+                div_int=div_int,
+                div_num=div_num,
+                div_den=div_den,
+                invert_polarity=invert_polarity,
+                clk_f=clk_f,
+            )
             self.input_monitor_queue.put_nowait(item)
 
     async def output_monitor(self):
@@ -217,8 +231,9 @@ class ClockSequence(Sequence):
             div_num = random.randint(0, max_div)
             div_den = random.randint(0, max_div)
             invert_polarity = random.randint(0, 1)
-            item = ClockFractionalDividerItem(div_int=div_int, div_num=div_num,
-                div_den=div_den, invert_polarity=invert_polarity)
+            item = ClockFractionalDividerItem(
+                div_int=div_int, div_num=div_num, div_den=div_den, invert_polarity=invert_polarity
+            )
             out.append(item)
 
         return out
@@ -227,12 +242,13 @@ class ClockSequence(Sequence):
 class CoverageEnum(Enum):
     INT_EQ_ONE = 0
     INT_EQ_MAX = 1
-    NUM_EQ_DEN = 2,
-    NUM_GT_DEN = 3,
-    NUM_LT_DEN = 4,
-    NUM_EQ_ZERO = 5,
-    DEN_EQ_ZERO = 6,
-    INT_EQ_MAX_MINUS_ONE = 7,
+    NUM_EQ_DEN = (2,)
+    NUM_GT_DEN = (3,)
+    NUM_LT_DEN = (4,)
+    NUM_EQ_ZERO = (5,)
+    DEN_EQ_ZERO = (6,)
+    INT_EQ_MAX_MINUS_ONE = (7,)
+
 
 class ClockCoverage(Coverage):
     coverage_enum = CoverageEnum
@@ -250,17 +266,17 @@ class ClockCoverage(Coverage):
         elif item.div_int == self.div_max - 1:
             result.append(CoverageEnum.INT_EQ_MAX_MINUS_ONE)
 
-        if (item.div_num == item.div_den):
+        if item.div_num == item.div_den:
             result.append(CoverageEnum.NUM_EQ_DEN)
-        elif (item.div_num > item.div_den):
+        elif item.div_num > item.div_den:
             result.append(CoverageEnum.NUM_GT_DEN)
-        elif (item.div_num < item.div_den):
+        elif item.div_num < item.div_den:
             result.append(CoverageEnum.NUM_LT_DEN)
 
-        if (item.div_num == 0 and item.div_int != 0 and item.div_den != 0):
+        if item.div_num == 0 and item.div_int != 0 and item.div_den != 0:
             result.append(CoverageEnum.NUM_EQ_ZERO)
 
-        if (item.div_den == 0 and item.div_int != 0 and item.div_num != 0):
+        if item.div_den == 0 and item.div_int != 0 and item.div_num != 0:
             result.append(CoverageEnum.DEN_EQ_ZERO)
 
         return result

@@ -54,7 +54,7 @@ module fractional_clock_divider #(
             div_den_reg <= div_den_reg;
             div_num_reg <= div_num_reg;
             invert_polarity_reg <= invert_polarity_reg;
-            clk_s_prev  <= clk_s;
+            clk_s_prev <= clk_s;
 
             if (clock_change && clk_s_counter == div_den_reg && ~clk_s) begin
                 div_int_reg <= div_int;

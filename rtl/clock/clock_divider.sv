@@ -64,15 +64,15 @@ module clock_divider #(
                     end else begin
                         // Wait until rising edge of clk_f
                         counter <= counter;
-                        clk_s <= clk_s;
+                        clk_s   <= clk_s;
                     end
                 end else begin
                     counter <= '0;
-                    clk_s <= ~clk_s;
+                    clk_s   <= ~clk_s;
                 end
             end else begin
                 counter <= counter + 1;
-                clk_s <= clk_s;
+                clk_s   <= clk_s;
             end
         end
     end
