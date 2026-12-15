@@ -4,7 +4,7 @@
 from enum import Enum
 
 import pyuvm
-from cotti_uvm import Item, config_db_get, config_db_set, Bfm, Coverage, Sequence, Tester
+from cotti_uvm import Item, config_db_get, config_db_set, Bfm, Coverage, Sequence, Tester, GoldenRef
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge
 from cocotb.queue import QueueEmpty
@@ -64,41 +64,42 @@ class FifoOut:
 FIFO = []
 LAST_FIFO_OUTPUT = 0
 
+class FifoGoldenRef(GoldenRef):
+    def __init__(self):
+        self.fifo = []
+        self.fifo_output = 0
+        self.size_words = config_db_get("SIZE_WORDS")
 
-def golden_ref(item: FifoItem) -> FifoOut:
-    global FIFO
-    global LAST_FIFO_OUTPUT
-    size_words = config_db_get("SIZE_WORDS")
-
-    if not item.rstN:
-        dout = 0
-        FIFO = []
-    else:
-        if not item.pop and not item.push:
-            dout = LAST_FIFO_OUTPUT
-        elif not item.pop and item.push:
-            dout = LAST_FIFO_OUTPUT
-            if len(FIFO) < size_words:
-                FIFO.append(item.din)
-        elif item.pop and not item.push:
-            if len(FIFO) > 0:
-                dout = FIFO.pop(0)
-            else:
-                dout = LAST_FIFO_OUTPUT
+    def run(self, item: FifoItem) -> FifoOut:
+        if not item.rstN:
+            dout = 0
+            self.fifo = []
         else:
-            FIFO.append(item.din)
-            dout = FIFO.pop(0)
+            if not item.pop and not item.push:
+                dout = self.fifo_output
+            elif not item.pop and item.push:
+                dout = self.fifo_output
+                if len(self.fifo) < self.size_words:
+                    self.fifo.append(item.din)
+            elif item.pop and not item.push:
+                if len(self.fifo) > 0:
+                    dout = self.fifo.pop(0)
+                else:
+                    dout = self.fifo_output
+            else:
+                self.fifo.append(item.din)
+                dout = self.fifo.pop(0)
 
-    empty = len(FIFO) == 0
-    full = len(FIFO) == size_words
-    num = len(FIFO)
-    LAST_FIFO_OUTPUT = dout
-    return FifoOut(
-        dout=dout,
-        empty=empty,
-        full=full,
-        num=num,
-    )
+        empty = len(self.fifo) == 0
+        full = len(self.fifo) == self.size_words
+        num = len(self.fifo)
+        self.fifo_output = dout
+        return FifoOut(
+            dout=dout,
+            empty=empty,
+            full=full,
+            num=num,
+        )
 
 
 class FifoBfm(Bfm):
@@ -282,6 +283,6 @@ class RandomSeq(Sequence):
 @pyuvm.test()
 class RandomTest(Tester):
     bfm = FifoBfm
-    golden_ref = golden_ref
+    golden_ref = FifoGoldenRef
     sequence = RandomSeq
     coverage = FifoCoverage

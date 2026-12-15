@@ -17,6 +17,7 @@ from cotti_uvm import (
     Tester,
     config_db_get,
     config_db_set,
+    GoldenRef,
 )
 
 ##? DATA_WIDTH=32 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=3
@@ -41,33 +42,37 @@ class RamItem(Item):
         return f"Addr: {self.addr}; we: {self.we}; wdata: {self.wdata}"
 
 
-def golden_ref(item: RamItem) -> int:
-    global RAM
-    prev_value = RAM[item.addr]
-    if item.we != 0:
-        data_width = config_db_get("DATA_WIDTH")
-        data_lane_width = config_db_get("DATA_LANE_WIDTH")
-        we_bits = int(data_width / data_lane_width)
+class RamSinglePortGoldenRef(GoldenRef):
+    def __init__(self):
+        self.ram = []
+        self.data_width = config_db_get("DATA_WIDTH")
+        self.data_lane_width = config_db_get("DATA_LANE_WIDTH")
+        self.we_bits = int(self.data_width / self.data_lane_width)
 
-        # The operation performed here is to only write on the corresponding
-        # data lane.
-        # E.g., for DATA_WIDTH = 8 && DATA_LANE_WIDTH = 4:
-        # 0bxxxxxxxx    mask would be 2**4 -1 = 15  =0b1111
-        # 0bxxxxyyyy    Write first lane (if we = 0bx1)
-        # 0byyyyxxxx    Write second lane (if we = 0b1x)
-        wdata = prev_value
-        mask = (2**data_lane_width) - 1
-        for i in range(we_bits):
-            if item.we & (1 << i) != 0:
-                wdata &= ~(mask << (i * data_lane_width))
-                wdata |= item.wdata & (mask << (i * data_lane_width))
-        RAM[item.addr] = wdata
-    return prev_value
+        for _ in range(config_db_get("SIZE")):
+            self.ram.append(0)
+
+    def run(self, item: RamItem) -> int:
+        prev_value = self.ram[item.addr]
+        if item.we != 0:
+            # The operation performed here is to only write on the corresponding
+            # data lane.
+            # E.g., for DATA_WIDTH = 8 && DATA_LANE_WIDTH = 4:
+            # 0bxxxxxxxx    mask would be 2**4 -1 = 15  =0b1111
+            # 0bxxxxyyyy    Write first lane (if we = 0bx1)
+            # 0byyyyxxxx    Write second lane (if we = 0b1x)
+            wdata = prev_value
+            mask = (2**self.data_lane_width) - 1
+            for i in range(self.we_bits):
+                if item.we & (1 << i) != 0:
+                    wdata &= ~(mask << (i * self.data_lane_width))
+                    wdata |= item.wdata & (mask << (i * self.data_lane_width))
+            self.ram[item.addr] = wdata
+        return prev_value
 
 
 class RamBfm(Bfm):
     async def reset(self):
-        global RAM
         for i in range(self.size):
             await FallingEdge(self.dut.clk)
             self.dut.addr.value = i
@@ -93,11 +98,6 @@ class RamBfm(Bfm):
 
         self.max_we = int(2 ** (self.data_width / self.data_lane_width) - 1)
         config_db_set("MAX_WE", self.max_we)
-
-        # Set all values to random values before starting
-        global RAM
-        for _ in range(self.size):
-            RAM.append(0)
 
     async def input_driver(self):
         self.dut.addr.value = 0
@@ -229,7 +229,7 @@ class RamSequence(Sequence):
 @pyuvm.test()
 class Test(Tester):
     bfm = RamBfm
-    golden_ref = golden_ref
+    golden_ref = RamSinglePortGoldenRef
     sequence = RamSequence
     coverage = RamCoverage
     end_delay_ns = 20

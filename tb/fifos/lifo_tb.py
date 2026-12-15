@@ -16,6 +16,7 @@ from cotti_uvm import (
     Tester,
     config_db_get,
     config_db_set,
+    GoldenRef
 )
 
 ##? DATA_WIDTH=32 SIZE_WORDS=8
@@ -72,41 +73,42 @@ class LifoOut:
 LIFO = []
 LAST_LIFO_OUTPUT = 0
 
+class LifoGoldenRef(GoldenRef):
+    def __init__(self):
+        self.lifo = []
+        self.lifo_output = 0
+        self.size_words = config_db_get("SIZE_WORDS")
 
-def golden_ref(item: LifoItem) -> LifoOut:
-    global LIFO
-    global LAST_LIFO_OUTPUT
-    size_words = config_db_get("SIZE_WORDS")
-
-    if not item.rstN:
-        dout = 0
-        LIFO = []
-    else:
-        if not item.pop and not item.push:
-            dout = LAST_LIFO_OUTPUT
-        elif not item.pop and item.push:
-            dout = LAST_LIFO_OUTPUT
-            if len(LIFO) < size_words:
-                LIFO.append(item.din)
-        elif item.pop and not item.push:
-            if len(LIFO) > 0:
-                dout = LIFO.pop()
-            else:
-                dout = LAST_LIFO_OUTPUT
+    def run(self, item: LifoItem) -> LifoOut:
+        if not item.rstN:
+            dout = 0
+            self.lifo = []
         else:
-            LIFO.append(item.din)
-            dout = LIFO.pop()
+            if not item.pop and not item.push:
+                dout = self.lifo_output
+            elif not item.pop and item.push:
+                dout = self.lifo_output
+                if len(self.lifo) < self.size_words:
+                    self.lifo.append(item.din)
+            elif item.pop and not item.push:
+                if len(self.lifo) > 0:
+                    dout = self.lifo.pop()
+                else:
+                    dout = self.lifo_output
+            else:
+                self.lifo.append(item.din)
+                dout = self.lifo.pop()
 
-    empty = len(LIFO) == 0
-    full = len(LIFO) == size_words
-    num = len(LIFO)
-    LAST_LIFO_OUTPUT = dout
-    return LifoOut(
-        dout=dout,
-        empty=empty,
-        full=full,
-        num=num,
-    )
+        empty = len(self.lifo) == 0
+        full = len(self.lifo) == self.size_words
+        num = len(self.lifo)
+        self.lifo_output = dout
+        return LifoOut(
+            dout=dout,
+            empty=empty,
+            full=full,
+            num=num,
+        )
 
 
 class LifoBfm(Bfm):
@@ -290,6 +292,6 @@ class RandomSeq(Sequence):
 @pyuvm.test()
 class RandomTest(Tester):
     bfm = LifoBfm
-    golden_ref = golden_ref
+    golden_ref = LifoGoldenRef
     sequence = RandomSeq
     coverage = LifoCoverage
