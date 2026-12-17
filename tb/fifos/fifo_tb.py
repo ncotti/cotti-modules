@@ -4,7 +4,7 @@
 from enum import Enum
 
 import pyuvm
-from cotti_uvm import Item, config_db_get, config_db_set, Bfm, Coverage, Sequence, Tester, GoldenRef
+from cotti_uvm import InputItem, OutputItem, config_db_get, config_db_set, Bfm, Coverage, Sequence, Tester, GoldenRef
 from cocotb.clock import Clock
 from cocotb.triggers import FallingEdge
 from cocotb.queue import QueueEmpty
@@ -17,9 +17,9 @@ import random
 ##? DATA_WIDTH=7 SIZE_WORDS=1
 
 
-class FifoItem(Item):
+class FifoItem(InputItem):
     def __init__(self, din: int = 0, push: bool = False, pop: bool = False, rstN: bool = True):
-        super().__init__("fifo_item")
+        super().__init__(item_id=0, name="fifo_item")
         self.din = din
         self.push = push
         self.pop = pop
@@ -32,7 +32,7 @@ class FifoItem(Item):
         return f"din: {self.din:#X}; push: {self.push}; pop: {self.pop}"
 
 
-class FifoOut:
+class FifoOut(OutputItem):
     def __init__(
         self,
         dout: int,
@@ -42,6 +42,7 @@ class FifoOut:
         prev_full: bool = False,
         prev_empty: bool = True,
     ):
+        super().__init__(item_id=0)
         self.dout = dout
         self.empty = empty
         self.full = full

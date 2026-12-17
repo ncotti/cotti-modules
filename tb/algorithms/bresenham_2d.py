@@ -13,7 +13,8 @@ from cocotb.triggers import FallingEdge
 from cotti_uvm import (
     Bfm,
     Coverage,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -23,7 +24,7 @@ from cotti_uvm import (
 )
 
 
-class LineItem(Item):
+class LineItem(InputItem):
     """Normal Line item.
 
     It waits until the line finishes drawing, and adds an extra random delay at
@@ -40,7 +41,7 @@ class LineItem(Item):
         extra_start_cycles: int = 0,
     ):
         """extra_start_cycles are extra cycles that the start signal is held high."""
-        super().__init__("line_item")
+        super().__init__(item_id=0, name="line_item")
         self.x0 = x0
         self.y0 = y0
         self.x1 = x1
@@ -111,12 +112,23 @@ class ZeroDelayLine(LineItem):
     async def delay(self) -> None:
         pass
 
+class OutLinePoints(OutputItem):
+    def __init__(self, id=0, points: list[(int, int)] = []):
+        super().__init__(item_id=id)
+        self.points = points
+
+    def __eq__(self, other):
+        return self.points == other.points
+
+    def __str__(self):
+        return f"Out_ID: {self.id}, points: {self.points}"
+
 class BresenhamGoldenRef(GoldenRef):
-    def run(self, item: LineItem) -> list[(int, int)]:
+    def run(self, item: LineItem) -> OutLinePoints:
         if item.start:
-            return list(bresenham(x0=item.x0, x1=item.x1, y0=item.y0, y1=item.y1))
+            return OutLinePoints(id=0, points = list(bresenham(x0=item.x0, x1=item.x1, y0=item.y0, y1=item.y1)))
         else:
-            return []
+            return OutLinePoints()
 
 class BresenhamBfm(Bfm):
     def on_start(self):
@@ -185,7 +197,8 @@ class BresenhamBfm(Bfm):
                 line.append((x, y))
 
             if last:
-                self.output_monitor_queue.put_nowait(line)
+                item = OutLinePoints(id=0, points=line)
+                self.output_monitor_queue.put_nowait(item)
                 is_drawing = False
 
             prev_start = start

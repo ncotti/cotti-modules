@@ -13,7 +13,8 @@ from cotti_uvm import (
     Bfm,
     Coverage,
     GoldenRef,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -27,7 +28,7 @@ from cotti_uvm import (
 ##? DATA_WIDTH=7 SIZE_WORDS=1
 
 
-class FifoItem(Item):
+class FifoItem(InputItem):
     def __init__(
         self,
         read_op: bool = True,
@@ -36,7 +37,7 @@ class FifoItem(Item):
         wpush: bool = False,
         rpop: bool = False,
     ):
-        super().__init__("fifo_item")
+        super().__init__(item_id=0, name="fifo_item")
         self.read_op = read_op
         self.wdin = wdin
         self.wpush = wpush
@@ -55,7 +56,7 @@ class FifoItem(Item):
         return f"T: {self.timestamp_ns}ns; read_op: {self.read_op}; wdin: {self.wdin:#X}; wpush: {self.wpush}; rpop: {self.rpop}"
 
 
-class FifoOut:
+class FifoOut(OutputItem):
     def __init__(
         self,
         rdata: int,
@@ -64,6 +65,7 @@ class FifoOut:
         rnum: int,
         wnum: int,
     ):
+        super().__init__(item_id=0)
         self.rdata = rdata
         self.rempty = rempty
         self.wfull = wfull

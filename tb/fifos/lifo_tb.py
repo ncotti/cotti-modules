@@ -11,7 +11,8 @@ from cocotb.triggers import FallingEdge
 from cotti_uvm import (
     Bfm,
     Coverage,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -26,9 +27,9 @@ from cotti_uvm import (
 ##? DATA_WIDTH=7 SIZE_WORDS=1
 
 
-class LifoItem(Item):
+class LifoItem(InputItem):
     def __init__(self, din: int = 0, push: bool = False, pop: bool = False, rstN: bool = True):
-        super().__init__("lifo_item")
+        super().__init__(item_id=0, name="lifo_item")
         self.din = din
         self.push = push
         self.pop = pop
@@ -41,7 +42,7 @@ class LifoItem(Item):
         return f"din: {self.din:#X}; push: {self.push}; pop: {self.pop}"
 
 
-class LifoOut:
+class LifoOut(OutputItem):
     def __init__(
         self,
         dout: int,
@@ -51,6 +52,7 @@ class LifoOut:
         prev_full: bool = False,
         prev_empty: bool = True,
     ):
+        super().__init__(item_id=0)
         self.dout = dout
         self.empty = empty
         self.full = full

@@ -12,7 +12,8 @@ from cocotb.triggers import FallingEdge
 from cotti_uvm import (
     Bfm,
     Coverage,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -25,12 +26,10 @@ from cotti_uvm import (
 ##? DATA_WIDTH=8 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=2
 ##? DATA_WIDTH=15 DATA_LANE_WIDTH=5 ADDR_WIDTH_WORDS=4
 
-RAM = []
 
-
-class RamItem(Item):
+class RamItem(InputItem):
     def __init__(self, addr: int, we: int, wdata: int):
-        super().__init__()
+        super().__init__(item_id=0)
         self.addr = addr
         self.we = we
         self.wdata = wdata
@@ -41,6 +40,16 @@ class RamItem(Item):
     def __str__(self) -> str:
         return f"Addr: {self.addr}; we: {self.we}; wdata: {self.wdata}"
 
+class RamOut(OutputItem):
+    def __init__(self, rdata:int=0):
+        super().__init__(item_id=0)
+        self.rdata = rdata
+
+    def __eq__(self, other):
+        return self.rdata == other.rdata
+
+    def __str__(self):
+        return f"{self.rdata}"
 
 class RamSinglePortGoldenRef(GoldenRef):
     def __init__(self):
@@ -52,7 +61,7 @@ class RamSinglePortGoldenRef(GoldenRef):
         for _ in range(config_db_get("SIZE")):
             self.ram.append(0)
 
-    def run(self, item: RamItem) -> int:
+    def run(self, item: RamItem) -> RamOut:
         prev_value = self.ram[item.addr]
         if item.we != 0:
             # The operation performed here is to only write on the corresponding
@@ -68,7 +77,7 @@ class RamSinglePortGoldenRef(GoldenRef):
                     wdata &= ~(mask << (i * self.data_lane_width))
                     wdata |= item.wdata & (mask << (i * self.data_lane_width))
             self.ram[item.addr] = wdata
-        return prev_value
+        return RamOut(prev_value)
 
 
 class RamBfm(Bfm):
@@ -147,7 +156,7 @@ class RamBfm(Bfm):
             wdata = int(self.dut.wdata.value)
             rdata = int(self.dut.rdata.value)
             if (prev_addr != addr) or (prev_we != we) or (prev_wdata != wdata):
-                self.output_monitor_queue.put_nowait(rdata)
+                self.output_monitor_queue.put_nowait(RamOut(rdata))
 
             prev_addr = addr
             prev_we = we
