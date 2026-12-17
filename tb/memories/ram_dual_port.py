@@ -13,7 +13,8 @@ from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     Coverage,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -26,9 +27,9 @@ from cotti_uvm import (
 ##? DATA_WIDTH=8 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=2
 ##? DATA_WIDTH=15 DATA_LANE_WIDTH=5 ADDR_WIDTH_WORDS=4
 
-class RamItem(Item):
+class RamItem(InputItem):
     def __init__(self, raddr: int, waddr: int, we: int, wdata: int, is_write=False):
-        super().__init__()
+        super().__init__(item_id=0)
         self.raddr = raddr
         self.waddr = waddr
         self.we = we
@@ -40,6 +41,18 @@ class RamItem(Item):
 
     def __str__(self) -> str:
         return f"Timestamp: {self.timestamp_ns}ns; raddr: {self.raddr}; waddr: {self.waddr}; we: {self.we}; wdata: {self.wdata}"
+
+class RamOut(OutputItem):
+    def __init__(self, wdata:int =0, rdata:int = 0):
+        super().__init__(item_id=0)
+        self.rdata = rdata
+        self.wdata = wdata
+
+    def __eq__(self, other):
+        return self.rdata == other.rdata and self.wdata == other.wdata
+
+    def __str__(self):
+        return f"rdata: {self.rdata}, wdata: {self.wdata}"
 
 
 class RamDualPortGoldenRef(GoldenRef):
@@ -61,7 +74,7 @@ class RamDualPortGoldenRef(GoldenRef):
 
         self.ram_dirty = self.ram.copy()
 
-    def run(self, items: RamItem | list[RamItem]) -> int:
+    def run(self, items: RamItem | list[RamItem]) -> RamOut:
         """RAM golden reference model.
 
         This model assumes that all signals are sampled at the falling edge of
@@ -107,7 +120,7 @@ class RamDualPortGoldenRef(GoldenRef):
                 self.read_timestamp = int(items[0].timestamp_ns / self.rclk_t) * self.rclk_t
                 self.ram_rdata = self.ram[items[0].raddr]
 
-        return (self.ram_rdata, self.ram_wdata)
+        return RamOut(wdata=self.ram_wdata, rdata=self.ram_rdata)
 
 
 class RamBfm(Bfm):
@@ -211,7 +224,7 @@ class RamBfm(Bfm):
             await Timer(1, "ps")
             rdata = int(self.dut.rdata.value)
             rwdata = int(self.dut.rwdata.value)
-            self.output_monitor_queue.put_nowait((rdata, rwdata))
+            self.output_monitor_queue.put_nowait(RamOut(rdata=rdata, wdata=rwdata))
 
     async def output_monitor2(self):
         """Write port output monitor"""
@@ -220,7 +233,7 @@ class RamBfm(Bfm):
             await Timer(1, "ps")
             rdata = int(self.dut.rdata.value)
             rwdata = int(self.dut.rwdata.value)
-            self.output_monitor_queue.put_nowait((rdata, rwdata))
+            self.output_monitor_queue.put_nowait(RamOut(rdata=rdata, wdata=rwdata))
 
 
 class RamEnum(Enum):

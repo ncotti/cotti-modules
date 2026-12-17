@@ -15,7 +15,8 @@ from cotti_uvm import (
     Bfm,
     Coverage,
     GoldenRef,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -25,7 +26,7 @@ from cotti_uvm import (
 ##? DIV_WIDTH=3
 
 
-class ClockFractionalDividerItem(Item):
+class ClockFractionalDividerItem(InputItem):
     def __init__(
         self,
         rstN: bool = True,
@@ -35,7 +36,7 @@ class ClockFractionalDividerItem(Item):
         invert_polarity: bool = False,
         clk_f: bool = False,
     ):
-        super().__init__()
+        super().__init__(item_id=0)
         self.rstN = rstN
         self.div_int = div_int
         self.div_num = div_num
@@ -71,6 +72,18 @@ class ClockFractionalDividerItem(Item):
         await Timer(delay_ps, "ps")
 
 
+class ClockOut(OutputItem):
+    def __init__(self, clk:bool = False):
+        super().__init__(item_id=0)
+        self.clk = clk
+
+    def __eq__(self, other):
+        return self.clk == other.clk
+
+    def __str__(self):
+        return f"{self.clk}"
+
+
 class FractionalClockDividerGoldenRef(GoldenRef):
     def __init__(self):
 
@@ -87,7 +100,7 @@ class FractionalClockDividerGoldenRef(GoldenRef):
 
         self.max_div = config_db_get("MAX_DIV")
 
-    def run(self, item: ClockFractionalDividerItem) -> bool:
+    def run(self, item: ClockFractionalDividerItem) -> ClockOut:
         """Return the state of the slow clock clk_s."""
 
         hard_reset = (
@@ -117,7 +130,7 @@ class FractionalClockDividerGoldenRef(GoldenRef):
             clk_f=item.clk_f,
         )
 
-        clk_s = self.clock_divider_golden_ref.run(clock_divider_item)
+        clk_s = self.clock_divider_golden_ref.run(clock_divider_item).clk
 
         if item.clk_f:
             if hard_reset:
@@ -152,7 +165,7 @@ class FractionalClockDividerGoldenRef(GoldenRef):
                 self.clk_s_prev = self.clk_s
 
         self.clk_s = clk_s
-        return clk_s
+        return ClockOut(clk_s)
 
 
 class ClockBfm(Bfm):
@@ -219,7 +232,7 @@ class ClockBfm(Bfm):
             await First(RisingEdge(self.dut.clk_f), FallingEdge(self.dut.clk_f))
             await Timer(1, "ps")
             clk_s = bool(self.dut.clk_s.value)
-            self.output_monitor_queue.put_nowait(clk_s)
+            self.output_monitor_queue.put_nowait(ClockOut(clk_s))
 
 
 class ClockSequence(Sequence):

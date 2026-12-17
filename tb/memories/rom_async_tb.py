@@ -8,7 +8,8 @@ from cocotb.queue import QueueEmpty
 from cocotb.triggers import Timer
 from cotti_uvm import (
     Coverage,
-    Item,
+    InputItem,
+    OutputItem,
     Sequence,
     Tester,
     config_db_get,
@@ -23,9 +24,9 @@ from cotti_uvm.bfm import Bfm
 ##? DATA_WIDTH=8 ADDR_WIDTH_WORDS=3 ROM_FILE="tb/memories/hex/rom_w8_l3.hex"
 
 
-class RomItem(Item):
+class RomItem(InputItem):
     def __init__(self, raddr: int = 0):
-        super().__init__("rom_item")
+        super().__init__(item_id=0, name="rom_item")
         self.raddr = raddr
 
     def __eq__(self, other):
@@ -34,13 +35,24 @@ class RomItem(Item):
     def __str__(self):
         return f"raddr: {self.raddr}"
 
+class RomOut(OutputItem):
+    def __init__(self, rdata:int=0):
+        super().__init__(item_id=0)
+        self.rdata = rdata
+
+    def __eq__(self, other):
+        return self.rdata == other.rdata
+
+    def __str__(self):
+        return f"{self.rdata}"
+
 class RomGoldenRef(GoldenRef):
     def __init__(self):
         self.rom = read_hex(config_db_get("ROM_FILE"))
 
-    def run(self, item: RomItem):
+    def run(self, item: RomItem) -> RomOut:
         """ROM's golden reference function"""
-        return self.rom[item.raddr]
+        return RomOut(self.rom[item.raddr])
 
 
 class RomBfm(Bfm):
@@ -72,7 +84,7 @@ class RomBfm(Bfm):
             await Timer(1, "ns")
             rdata = int(self.dut.rdata.value)
             if last_rdata != rdata:
-                self.output_monitor_queue.put_nowait(rdata)
+                self.output_monitor_queue.put_nowait(RomOut(rdata))
 
             last_rdata = rdata
 
