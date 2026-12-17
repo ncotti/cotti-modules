@@ -11,7 +11,8 @@ from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     GoldenRef,
-    Item,
+    InputItem,
+    OutputItem,
 )
 
 
@@ -26,9 +27,9 @@ def get_parity(n: int) -> bool:
 
     return parity
 
-class UartRxItem(Item):
+class UartRxItem(InputItem):
     def __init__(self, rstN: bool = True, din: int = 0):
-        super().__init__("item")
+        super().__init__(item_id=0, name="uart_rx_item")
         self.rstN = rstN
         self.din = din
 
@@ -44,6 +45,18 @@ class UartRxItem(Item):
     async def delay(self):
         for i in range(random.randint(0, 20)):
             await FallingEdge(self.dut.clk)
+
+class UartRxOut(OutputItem):
+    def __init__(self, dout:int=0, parity_error:bool = False):
+        super().__init__(item_id=0)
+        self.dout = dout
+        self.parity_error = parity_error
+
+    def __eq__(self, other):
+        return self.dout == other.dout and self.parity_error == other.parity_error
+
+    def __str__(self):
+        return f"dout: {self.dout}; parity_error: {self.parity_error}"
 
 
 class UartRxBfm(Bfm):
@@ -155,11 +168,11 @@ class UartRxBfm(Bfm):
             dout = int(self.dut.dout.value)
 
             if (valid or parity_error):
-                self.output_monitor_queue.put_nowait((dout, parity_error))
+                self.output_monitor_queue.put_nowait(UartRxOut(dout=dout, parity_error=parity_error))
 
 
 class UartRxGoldenRef(GoldenRef):
-    def run(self, item: Item) -> tuple[int, bool]:
+    def run(self, item: UartRxItem) -> UartRxOut:
         """UART RX golden ref.
 
         It receives the data that was meant to be transmitted by the UART, and
@@ -174,7 +187,7 @@ class UartRxGoldenRef(GoldenRef):
         and `parity_error` indicates whether the parity bit was correct or not.
         """
         if (not item.rstN):
-            return (0, False)
+            return UartRxOut(dout=0, parity_error=False)
 
         else:
-            return (item.din, get_parity(item.din))
+            return UartRxOut(dout=item.din, parity_error=get_parity(item.din))

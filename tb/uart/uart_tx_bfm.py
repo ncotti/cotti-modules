@@ -9,7 +9,8 @@ from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
-    Item,
+    InputItem,
+    OutputItem,
     GoldenRef,
 )
 
@@ -28,7 +29,7 @@ def get_parity(n: int) -> bool:
 
     return parity
 
-class UartTxItem(Item):
+class UartTxItem(InputItem):
     """Hold valid is whether the valid signal should be held as is after the
     signal was sent to the DUT, or set to "0".
     """
@@ -39,7 +40,7 @@ class UartTxItem(Item):
         valid: bool = False,
         hold_valid: bool = False
     ):
-        super().__init__("item")
+        super().__init__(item_id=0, name="uart_tx_item")
         self.rstN = rstN
         self.din = din
         self.valid = valid
@@ -74,6 +75,18 @@ class UartTxOverDelayItem(UartTxItem):
         delay = random.randint(TX_MAX_DELAY + 1, TX_MAX_DELAY + 10)
         for i in range(delay):
             await RisingEdge(self.dut.clk)
+
+class UartTxOut(OutputItem):
+    def __init__(self, txd:bool = False, ready:bool = False):
+        super().__init__(item_id=0)
+        self.txd = txd
+        self.ready = ready
+
+    def __eq__(self, other):
+        return self.ready == other.ready and self.txd == other.txd
+
+    def __str__(self):
+        return f"ready: {self.ready}, txd: {self.txd}"
 
 
 class UartTxBfm(Bfm):
@@ -124,7 +137,7 @@ class UartTxBfm(Bfm):
             await Timer(1, "ps")
             ready = bool(self.dut.ready.value)
             txd = bool(self.dut.txd.value)
-            self.output_monitor_queue.put_nowait((ready, txd))
+            self.output_monitor_queue.put_nowait(UartTxOut(ready=ready, txd=txd))
 
 class UartGoldenRef(GoldenRef):
     def __init__(self):
@@ -132,7 +145,7 @@ class UartGoldenRef(GoldenRef):
         self.started = False
         self.din = 0
 
-    def run(self, item: UartTxItem) -> tuple[bool, bool]:
+    def run(self, item: UartTxItem) -> UartTxOut:
         """UART TX golden reference.
 
         Mimics the serial output of an UART, with x16 oversampling clock.
@@ -149,7 +162,7 @@ class UartGoldenRef(GoldenRef):
         if (not item.rstN):
             self.started = False
             self.clock_counter = 0
-            return (True, True)
+            return UartTxOut(ready=True, txd=True)
 
         if (not self.started):
             # ST_IDLE
@@ -158,48 +171,48 @@ class UartGoldenRef(GoldenRef):
                 self.started = item.valid
                 self.clock_counter = 0
                 self.din = item.din
-                return (False, False)
+                return UartTxOut(ready=False, txd=False)
 
         else:
             self.clock_counter += 1
             if (self.clock_counter < 16*1):
                 # ST_START
-                return (False, False)
+                return UartTxOut(ready=False, txd=False)
             elif (self.clock_counter < 16*2):
                 # BIT0
-                return (False, bool(self.din & (1 << 0)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 0)))
             elif (self.clock_counter < 16*3):
                 # BIT1
-                return (False, bool(self.din & (1 << 1)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 1)))
             elif (self.clock_counter < 16*4):
                 # BIT2
-                return (False, bool(self.din & (1 << 2)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 2)))
             elif (self.clock_counter < 16*5):
                 # BIT3
-                return (False, bool(self.din & (1 << 3)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 3)))
             elif (self.clock_counter < 16*6):
                 # BIT4
-                return (False, bool(self.din & (1 << 4)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 4)))
             elif (self.clock_counter < 16*7):
                 # BIT5
-                return (False, bool(self.din & (1 << 5)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 5)))
             elif (self.clock_counter < 16*8):
                 # BIT6
-                return (False, bool(self.din & (1 << 6)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 6)))
             elif (self.clock_counter < 16*9):
                 # BIT7
-                return (False, bool(self.din & (1 << 7)))
+                return UartTxOut(ready=False, txd=bool(self.din & (1 << 7)))
             elif (self.clock_counter < 16*10):
                 # PARITY BIT
-                return (False, get_parity(self.din))
+                return UartTxOut(ready=False, txd=get_parity(self.din))
             elif (self.clock_counter < 16*11 - 1):
                 # STOP
-                return (False, True)
+                return UartTxOut(ready=False, txd=True)
             elif (self.clock_counter == 16*11 - 1):
                 # In the last clock cycle of the stop signal, mark that we are ready
                 # to receive new values.
                 self.started = False
                 self.clock_counter = 0
-                return (True, True)
+                return UartTxOut(ready=True, txd=True)
 
-        return (True, True)
+        return UartTxOut(ready=True, txd=True)
