@@ -1,6 +1,9 @@
-from cocotb.triggers import FallingEdge, Timer
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026  Nicolas Gabriel Cotti
 from cocotb.handle import LogicObject
 from cocotb.queue import Queue
+from cocotb.triggers import Timer
+
 
 def get_parity(n: int) -> bool:
     """Return True if n has odd parity, False if it has even parity."""
