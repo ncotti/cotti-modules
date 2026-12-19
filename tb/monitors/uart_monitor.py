@@ -10,19 +10,14 @@ from cocotb.triggers import Timer
 class UartState(Enum):
     IDLE = 0,
     START = 1,
-    BIT0 = 2,
-    BIT1 = 3,
-    BIT2 = 4,
-    BIT3 = 5,
-    BIT4 = 6,
-    BIT5 = 7,
-    BIT6 = 8,
-    BIT7 = 9,
-    PARITY = 10
-    STOP = 11
+    BITS = 2,
+    PARITY = 3,
+    STOP = 4,
 
 
 class UartRxMonitor:
+    """The Uart monitor sees a UART txd or rxd lane, and returns any
+    valid data-frame transmitted through it."""
 
     def __init__(self, rxd_signal: LogicObject):
         self.rxd = rxd_signal
@@ -32,9 +27,16 @@ class UartRxMonitor:
         self.clock_period_ps = 0
 
     def set_baud_rate(self, baud_rate: int):
+        """Set the baud rate of the UART protocol.
+
+        Baud rate changes will only take effect while in "IDLE" state, i.e.,
+        if there is an on-going transaction, it will be ended with the previous
+        baud rate.
+        """
         self.baud_rate_queue.put_nowait(baud_rate)
 
     async def get_output(self) -> tuple[int, bool]:
+        """Return the """
         return await self.out_queue.get()
 
 
@@ -74,43 +76,16 @@ class UartRxMonitor:
                     if (rxd):
                         state = UartState.IDLE
                     else:
-                        state = UartState.BIT0
+                        state = UartState.BITS
                     dout = 0
                     parity = False
                     await Timer(self.clock_period_ps * 16, "ps")
-
-                case UartState.BIT0:
-                    dout |= int(rxd) << 0
-                    state = UartState.BIT1
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT1:
-                    dout |= int(rxd) << 1
-                    state = UartState.BIT2
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT2:
-                    dout |= int(rxd) << 2
-                    state = UartState.BIT3
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT3:
-                    dout |= int(rxd) << 3
-                    state = UartState.BIT4
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT4:
-                    dout |= int(rxd) << 4
-                    state = UartState.BIT5
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT5:
-                    dout |= int(rxd) << 5
-                    state = UartState.BIT6
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT6:
-                    dout |= int(rxd) << 6
-                    state = UartState.BIT7
-                    await Timer(self.clock_period_ps * 16, "ps")
-                case UartState.BIT7:
-                    dout |= int(rxd) << 7
+                case UartState.BITS:
+                    for i in range(8):
+                        rxd = bool(self.rxd.value)
+                        dout |= int(rxd) << i
+                        await Timer(self.clock_period_ps * 16, "ps")
                     state = UartState.PARITY
-                    await Timer(self.clock_period_ps * 16, "ps")
                 case UartState.PARITY:
                     parity = rxd
                     state = UartState.STOP
