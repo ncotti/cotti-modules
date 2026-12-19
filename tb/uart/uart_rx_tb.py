@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
+import logging
 import random
 
 import pyuvm
@@ -29,4 +30,5 @@ class RandomTest(Tester):
     bfm = UartRxBfm
     golden_ref = UartRxGoldenRef
     sequence = RandomSeq
-    end_delay_ns = 1000
+    end_delay_ns = 30000
+    log_level = logging.INFO
