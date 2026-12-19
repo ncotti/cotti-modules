@@ -30,5 +30,5 @@ class RandomTest(Tester):
     bfm = UartRxBfm
     golden_ref = UartRxGoldenRef
     sequence = RandomSeq
-    end_delay_ns = 30000
+    end_delay_ns = 100000
     log_level = logging.INFO
