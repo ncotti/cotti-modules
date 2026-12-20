@@ -18,8 +18,6 @@ import uart_h::*;
 );
     timeunit 1ns; timeprecision 1ps;
 
-    logic reset;
-
     uart_st_t st, next_st;
 
     uart_parity_t parity_reg;
@@ -28,11 +26,11 @@ import uart_h::*;
     logic [3:0] clock_counter;
 
     logic parity_bit;
+    logic rxd_parity;
 
     logic [2:0] rxd_oversampled;
     logic rxd_avg;
 
-    assign reset = !rstN | !enable;
     assign parity_bit = ^dout_reg;
     assign rxd_avg =
         (rxd_oversampled[0] & rxd_oversampled[1]) |
@@ -41,7 +39,7 @@ import uart_h::*;
 
     // State transition
     always_ff @(posedge clk) begin
-        if (reset) begin
+        if (!rstN) begin
             st <= ST_IDLE;
             clock_counter <= '0;
         end else begin
@@ -52,7 +50,7 @@ import uart_h::*;
 
     // Register inputs
     always_ff @(posedge clk) begin
-        if (reset) begin
+        if (!rstN) begin
             parity_reg <= UART_PARITY_NONE;
         end else begin
             parity_reg <= (st == ST_START) ? parity : parity_reg;
@@ -61,7 +59,7 @@ import uart_h::*;
 
     // RXD oversampling
     always_ff @(posedge clk) begin
-        if (reset) begin
+        if (!rstN) begin
             rxd_oversampled <= 3'b0;
         end else begin
             rxd_oversampled[0] <= (clock_counter == 4'd7) ? rxd : rxd_oversampled[0];
@@ -74,7 +72,7 @@ import uart_h::*;
     always_comb begin
         case (st)
             ST_IDLE: begin
-                next_st = (rxd) ? ST_IDLE : ST_START;
+                next_st = (rxd | ~enable) ? ST_IDLE : ST_START;
             end
             ST_START: begin
                 next_st = ST_BIT0;
@@ -107,7 +105,7 @@ import uart_h::*;
                 next_st = ST_STOP;
             end
             ST_STOP: begin
-                next_st = (rxd) ? ST_IDLE : ST_START;
+                next_st = (rxd | ~enable) ? ST_IDLE : ST_START;
             end
             default: begin
                 next_st = ST_IDLE;
@@ -116,9 +114,11 @@ import uart_h::*;
     end
 
     always_ff @(posedge clk) begin
-        if (reset) begin
+        if (!rstN) begin
             dout_reg <= '0;
+            rxd_parity <= 1'b0;
         end else begin
+            rxd_parity <= rxd_parity;
             case (st)
                 ST_START: dout_reg <= '0;
                 ST_BIT0:  dout_reg[0] <= rxd_avg;
@@ -129,7 +129,11 @@ import uart_h::*;
                 ST_BIT5:  dout_reg[5] <= rxd_avg;
                 ST_BIT6:  dout_reg[6] <= rxd_avg;
                 ST_BIT7:  dout_reg[7] <= rxd_avg;
-                default:  dout_reg <= dout_reg;
+                ST_PARITY: rxd_parity <= rxd_avg;
+                default:  begin
+                    dout_reg <= dout_reg;
+                    rxd_parity <= rxd_parity;
+                end
             endcase
         end
     end
@@ -197,8 +201,10 @@ import uart_h::*;
             ST_STOP: begin
                 if (clock_counter == '1) begin
                     case (parity_reg)
-                        UART_PARITY_EVEN: parity_error = parity_bit;
-                        UART_PARITY_ODD: parity_error = ~parity_bit;
+                        UART_PARITY_EVEN: parity_error =
+                            (parity_bit & ~rxd_parity) | (~parity_bit & rxd_parity);
+                        UART_PARITY_ODD: parity_error =
+                            (parity_bit & rxd_parity) | (~parity_bit & ~rxd_parity);
                         default: parity_error = 1'b0;
                     endcase
                     stop_error = ~rxd_avg;

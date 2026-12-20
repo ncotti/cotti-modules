@@ -4,30 +4,38 @@
 `include "uart_h.svh"
 
 
-module uart_tx (
+module uart_tx
+import uart_h::*;
+(
     input logic clk,
     input logic rstN,
+    input logic enable,
     input logic [7:0] din,
     input logic valid,
+    input uart_parity_t parity,
     output logic ready,
     output logic txd
 );
 
     timeunit 1ns; timeprecision 1ps;
 
-    import uart_h::*;
-
     uart_st_t st, next_state;
 
     logic [7:0] din_reg;
+    uart_parity_t parity_reg;
+    logic parity_bit;
     logic [3:0] clock_counter;
 
-    // Valid rising edge and din storage
+    assign parity_bit = ^din_reg;
+
+    // Register input signals on valid: din and parity
     always_ff @(posedge clk) begin
-        if (valid & ready) begin
+        if (valid & ready & enable) begin
             din_reg <= din;
+            parity_reg <= parity;
         end else begin
             din_reg <= din_reg;
+            parity_reg <= parity_reg;
         end
     end
 
@@ -46,7 +54,7 @@ module uart_tx (
     always_comb begin
         case (st)
             ST_IDLE: begin
-                next_state = (valid) ? ST_START : ST_IDLE;
+                next_state = (valid & enable) ? ST_START : ST_IDLE;
             end
             ST_START: begin
                 next_state = ST_BIT0;
@@ -73,13 +81,13 @@ module uart_tx (
                 next_state = ST_BIT7;
             end
             ST_BIT7: begin
-                next_state = ST_PARITY;
+                next_state = (parity_reg != UART_PARITY_NONE) ? ST_PARITY : ST_STOP;
             end
             ST_PARITY: begin
                 next_state = ST_STOP;
             end
             ST_STOP: begin
-                next_state = (valid) ? ST_START : ST_IDLE;
+                next_state = (valid & enable) ? ST_START : ST_IDLE;
             end
             default: begin
                 next_state = ST_IDLE;
@@ -132,7 +140,7 @@ module uart_tx (
             end
             ST_PARITY: begin
                 ready = 1'b0;
-                txd   = ^din_reg;
+                txd   = (parity_reg == UART_PARITY_EVEN) ? parity_bit : ~parity_bit;
             end
             ST_STOP: begin
                 ready = (clock_counter == '1);

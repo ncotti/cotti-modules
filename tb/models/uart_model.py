@@ -107,7 +107,7 @@ class UartMonitor(UartBase):
     An error is reported if the stop bit is not one.
     """
 
-    async def read(self) -> tuple[int, bool, bool]:
+    async def read(self) -> tuple[int, UartParity, bool, bool]:
         """Return the last UART data that was received.
 
         Output has the following structure:
@@ -117,9 +117,9 @@ class UartMonitor(UartBase):
         return await self.data_queue.get()
 
     async def run(self):
-        """Continously checks the UART data lane and reports the value read as:
+        """Continuously checks the UART data lane and reports the value read as:
 
-        `(dout, parity_error, stop_error)`
+        `(dout, expected_parity, parity_error, stop_error)`
 
         Outputs can be retrieved through the `self.get_output()` method.
         """
@@ -168,9 +168,9 @@ class UartMonitor(UartBase):
 
                 case UartState.PARITY:
                     if (self.parity == UartParity.EVEN):
-                        parity_error = is_odd_parity(dout)
+                        parity_error = (is_odd_parity(dout) and not rxd) or (not is_odd_parity(dout) and rxd)
                     elif (self.parity == UartParity.ODD):
-                        parity_error = not is_odd_parity(dout)
+                        parity_error = (is_odd_parity(dout) and rxd) or (not is_odd_parity(dout) and not rxd)
                     else:
                         parity_error = True
                     state = UartState.STOP
@@ -178,7 +178,7 @@ class UartMonitor(UartBase):
 
                 case UartState.STOP:
                     stop_error = not rxd
-                    self.data_queue.put_nowait((dout, parity_error, stop_error))
+                    self.data_queue.put_nowait((dout, self.parity, parity_error, stop_error))
                     state = UartState.IDLE
                     await Timer(self.clock_period_ps * 8, "ps")
                 case _:

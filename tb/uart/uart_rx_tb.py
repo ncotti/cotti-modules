@@ -130,10 +130,10 @@ class UartRxBfm(Bfm):
 
         id = 1
         while True:
-            (dout, parity_error, stop_error) = await self.uart_monitor.read()
+            (dout, parity, parity_error, stop_error) = await self.uart_monitor.read()
 
             rstN = bool(self.dut.rstN.value)
-            item = UartRxItem(din=dout, rstN=rstN, item_id=id,
+            item = UartRxItem(din=dout, rstN=rstN, item_id=id, parity=parity,
                 force_parity_error=parity_error, force_stop_error=stop_error)
             self.input_monitor_queue.put_nowait(item)
             id += 1
