@@ -15,6 +15,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
 )
 
 from tb.models.uart_model import UartMonitor, UartParity
@@ -127,6 +128,7 @@ class UartTxBfm(Bfm):
                     self.dut.valid.value = 0
                     self.dut.din.value = 0
 
+    @bfm_monitor
     async def input_monitor(self):
         id = 1
         while True:
@@ -143,12 +145,14 @@ class UartTxBfm(Bfm):
                 self.input_monitor_queue.put_nowait(item)
                 id += 1
 
-    async def input_monitor2(self):
+    @bfm_monitor
+    async def parity_monitor(self):
         while True:
             await self.dut.parity.value_change
             self.uart_monitor.set_parity(self.dut.parity.value)
 
 
+    @bfm_monitor
     async def output_monitor(self):
         cocotb.start_soon(self.uart_monitor.run())
 

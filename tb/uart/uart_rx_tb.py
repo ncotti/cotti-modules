@@ -15,6 +15,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
 )
 
 from tb.models.uart_model import UartDriver, UartMonitor, UartParity
@@ -73,25 +74,7 @@ class UartRxOut(OutputItem):
             f"valid: {self.valid}; errors: {self.parity_error}, {self.stop_error}")
 
 
-async def concurrent_assertion_valid(dut):
-    """If an output is valid, it should not have parity or stop errors."""
-    while True:
-        await First(dut.valid.rising_edge,
-            dut.parity_error.rising_edge,
-            dut.stop_error.rising_edge)
-
-        valid = bool(dut.valid.value)
-        parity_error = bool(dut.parity_error.value)
-        stop_error = bool(dut.stop_error.value)
-
-        if (valid):
-            assert not parity_error and not stop_error
-        if (parity_error or stop_error):
-            assert not valid
-
 class UartRxBfm(Bfm):
-
-    concurrent_assertions = [concurrent_assertion_valid]
 
     def on_start(self):
         self.baud_rate = 1e6
@@ -125,6 +108,7 @@ class UartRxBfm(Bfm):
                 force_parity_error=item.force_parity_error, force_stop_error=item.force_stop_error)
 
 
+    @bfm_monitor
     async def input_monitor(self):
         cocotb.start_soon(self.uart_monitor.run())
 
@@ -138,12 +122,14 @@ class UartRxBfm(Bfm):
             self.input_monitor_queue.put_nowait(item)
             id += 1
 
-    async def input_monitor2(self):
+    @bfm_monitor
+    async def parity_monitor(self):
         while True:
             await self.dut.parity.value_change
             self.uart_monitor.set_parity(self.dut.parity.value)
 
 
+    @bfm_monitor
     async def output_monitor(self):
         """One valid or parity error per item received."""
         id = 1
@@ -159,6 +145,23 @@ class UartRxBfm(Bfm):
                     valid=valid, parity_error=parity_error, stop_error=stop_error)
                 self.output_monitor_queue.put_nowait(item)
                 id += 1
+
+    @bfm_monitor
+    async def concurrent_assertion_valid(self):
+        """If an output is valid, it should not have parity or stop errors."""
+        while True:
+            await First(self.dut.valid.rising_edge,
+                self.dut.parity_error.rising_edge,
+                self.dut.stop_error.rising_edge)
+
+            valid = bool(self.dut.valid.value)
+            parity_error = bool(self.dut.parity_error.value)
+            stop_error = bool(self.dut.stop_error.value)
+
+            if (valid):
+                assert not parity_error and not stop_error
+            if (parity_error or stop_error):
+                assert not valid
 
 
 class UartRxGoldenRef(GoldenRef):
