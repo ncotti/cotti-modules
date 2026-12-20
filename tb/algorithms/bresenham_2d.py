@@ -13,14 +13,15 @@ from cocotb.triggers import FallingEdge
 from cotti_uvm import (
     Bfm,
     Coverage,
+    GoldenRef,
     InputItem,
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
     signed,
-    GoldenRef
 )
 
 
@@ -155,6 +156,7 @@ class BresenhamBfm(Bfm):
             except QueueEmpty:
                 self.dut.start.value = 0
 
+    @bfm_monitor
     async def input_monitor(self):
         prev_start = False
         while True:
@@ -178,6 +180,7 @@ class BresenhamBfm(Bfm):
 
             prev_start = start
 
+    @bfm_monitor
     async def output_monitor(self):
         line = []
         prev_start = False

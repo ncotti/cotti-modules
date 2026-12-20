@@ -12,13 +12,14 @@ from cocotb.triggers import FallingEdge
 from cotti_uvm import (
     Bfm,
     Coverage,
+    GoldenRef,
     InputItem,
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
-    GoldenRef,
 )
 
 ##? DATA_WIDTH=32 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=3
@@ -122,6 +123,7 @@ class RamBfm(Bfm):
             except QueueEmpty:
                 continue
 
+    @bfm_monitor
     async def input_monitor(self):
         """An input transaction is considered as such whenever any of the arguments are different."""
         prev_addr = -1
@@ -144,6 +146,7 @@ class RamBfm(Bfm):
             prev_we = we
             prev_wdata = wdata
 
+    @bfm_monitor
     async def output_monitor(self):
         """An output transaction is considered whenever any of the inputs are different."""
         prev_addr = -1

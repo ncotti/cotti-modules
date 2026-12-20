@@ -8,14 +8,15 @@ from cocotb.queue import QueueEmpty
 from cocotb.triggers import Timer
 from cotti_uvm import (
     Coverage,
+    GoldenRef,
     InputItem,
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
     read_hex,
-    GoldenRef,
 )
 from cotti_uvm.bfm import Bfm
 
@@ -68,6 +69,7 @@ class RomBfm(Bfm):
 
             self.dut.raddr.value = item.raddr
 
+    @bfm_monitor
     async def input_monitor(self):
         last_raddr = None
         while True:
@@ -78,6 +80,7 @@ class RomBfm(Bfm):
 
             last_raddr = raddr
 
+    @bfm_monitor
     async def output_monitor(self):
         last_rdata = None
         while True:

@@ -8,15 +8,15 @@ from cocotb.clock import Clock
 from cocotb.queue import QueueEmpty
 from cocotb.triggers import FallingEdge
 from cotti_uvm import (
+    Bfm,
     Coverage,
     InputItem,
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
-    read_hex,
-    Bfm
 )
 from rom_async_tb import RomGoldenRef
 
@@ -61,6 +61,7 @@ class RomBfm(Bfm):
 
             self.dut.raddr.value = item.raddr
 
+    @bfm_monitor
     async def input_monitor(self):
         last_raddr = None
         while True:
@@ -71,6 +72,7 @@ class RomBfm(Bfm):
 
             last_raddr = raddr
 
+    @bfm_monitor
     async def output_monitor(self):
         last_rdata = None
         while True:
