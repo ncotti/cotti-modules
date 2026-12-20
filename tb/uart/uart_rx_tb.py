@@ -98,6 +98,8 @@ class UartRxBfm(Bfm):
         clock_x16 = 1e12 / (self.baud_rate * 16)
         Clock(cocotb.top.clk, clock_x16, "ps").start()
 
+        self.uart_monitor = UartMonitor(self.dut.rxd, baud_rate=self.baud_rate, autostart=False)
+
     async def reset(self) -> None:
         await FallingEdge(self.dut.clk)
         self.dut.rstN.value = 0
@@ -118,17 +120,13 @@ class UartRxBfm(Bfm):
                 self.dut.rstN.value = item.rstN
                 continue
 
-            self.uart_monitor.set_parity(item.parity)
-
+            self.dut.parity.value = item.parity
             await uart_driver.write(data=item.din, parity=item.parity,
                 force_parity_error=item.force_parity_error, force_stop_error=item.force_stop_error)
 
 
     async def input_monitor(self):
-        """For the input monitor, just acknowledge the fact that
-        you have received an UART item, and pass it back."""
-        self.uart_monitor = UartMonitor(self.dut.rxd, baud_rate=self.baud_rate,
-            parity=UartParity.ODD, autostart=True)
+        cocotb.start_soon(self.uart_monitor.run())
 
         id = 1
         while True:
@@ -139,6 +137,11 @@ class UartRxBfm(Bfm):
                 force_parity_error=parity_error, force_stop_error=stop_error)
             self.input_monitor_queue.put_nowait(item)
             id += 1
+
+    async def input_monitor2(self):
+        while True:
+            await self.dut.parity.value_change
+            self.uart_monitor.set_parity(self.dut.parity.value)
 
 
     async def output_monitor(self):
@@ -190,8 +193,6 @@ class RandomSeq(Sequence):
         for i in range(10):
             din = random.randint(0, 255)
             parity = random.choice(list(UartParity))
-            # TODO, changing parity mid test breaks everything
-            parity = 0
             force_parity_error = random.choices([False, True], weights=[90, 10])[0]
             force_stop_error = random.choices([False, True], weights=[90, 10])[0]
             item = UartRxItem(
@@ -210,4 +211,4 @@ class RandomTest(Tester):
     golden_ref = UartRxGoldenRef
     sequence = RandomSeq
     end_delay_ns = 100000
-    log_level = logging.DEBUG
+    log_level = logging.INFO
