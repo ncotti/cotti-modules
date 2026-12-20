@@ -1,30 +1,71 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
-from enum import Enum
+from enum import IntEnum
 
+import cocotb
 from cocotb.handle import LogicObject
 from cocotb.queue import Queue
 from cocotb.triggers import Timer
 
+def is_odd_parity(n: int) -> bool:
+    """Return True if n has odd parity, False if it has even parity."""
+    parity = False
 
-class UartState(Enum):
+    while n:
+        parity = not parity
+        n &= n - 1
+
+    return parity
+
+
+class UartState(IntEnum):
     IDLE = 0,
     START = 1,
     BITS = 2,
     PARITY = 3,
     STOP = 4,
 
+class UartParity(IntEnum):
+    NONE = 0,
+    ODD = 1,
+    EVEN = 2,
 
-class UartRxMonitor:
-    """The Uart monitor sees a UART txd or rxd lane, and returns any
-    valid data-frame transmitted through it."""
 
-    def __init__(self, rxd_signal: LogicObject):
-        self.rxd = rxd_signal
+class UartMonitor:
+    """The Uart monitor sees a UART txd or rxd lane and returns any
+    valid data-frame transmitted through it.
+
+    A valid data-frame should have the following structure:
+
+    | IDLE / STOP   | START |  BIT0 || BIT7 | PARITY| STOP  |
+    |   1           |  0    |   x   ||  x   |  ?    |   1   |
+
+    Start bit, 8 data bits, optional parity bit, and stop bit.
+    An error is reported if the stop bit is not one.
+    """
+
+    def __init__(self, txd_rxd: LogicObject, baud_rate: int = 0,
+        parity: UartParity = UartParity.NONE, autostart: bool = True):
+        """Connect the UART data lane to the monitor and run it.
+
+        * `txd_rxd`: txd or rxd UART data line.
+        * `baud_rate`: Initial baud rate. It can be set at any time with
+        `self.set_baud_rate()`.
+        * `parity`: Parity bit (None, odd, even). It can be set at any tiem with
+        `self.set_parity()`.
+        * `autostart`: Whether to launch the `self.run()` in the background or not.
+        """
+        self.parity_queue = Queue()
         self.baud_rate_queue = Queue()
         self.out_queue = Queue()
-        self.baud_rate = 0
+
+        self.data_lane = txd_rxd
+        self.baud_rate = baud_rate
+        self.parity = parity
         self.clock_period_ps = 0
+
+        if (autostart):
+            cocotb.start_soon(self.run())
 
     def set_baud_rate(self, baud_rate: int):
         """Set the baud rate of the UART protocol.
@@ -32,39 +73,65 @@ class UartRxMonitor:
         Baud rate changes will only take effect while in "IDLE" state, i.e.,
         if there is an on-going transaction, it will be ended with the previous
         baud rate.
+
+        If baud rate is zero, then this monitor will be halted.
         """
         self.baud_rate_queue.put_nowait(baud_rate)
+
+
+    def set_parity(self, parity: UartParity) -> None:
+        """Set the parity bit of the UART protocol.
+
+        Baud rate changes will only take effect while in "IDLE" state, i.e.,
+        if there is an on-going transaction, it will be ended with the previous
+        parity bit.
+        """
+        self.parity_queue.put_nowait(parity)
 
     async def get_output(self) -> tuple[int, bool]:
         """Return the """
         return await self.out_queue.get()
 
 
-    async def _update_baud_rate(self) -> int:
+    async def _update_baud_rate(self) -> None:
+        """Check whether a new baud rate was set,
+        and update the clock period to over-sample by x16."""
         while (not self.baud_rate_queue.empty()):
             self.baud_rate = self.baud_rate_queue.get_nowait()
 
         while (self.baud_rate == 0):
             self.baud_rate = await self.baud_rate_queue.get()
 
-        # x16 oversampling for the Uart Rx monitor
         self.clock_period_ps = int(1e12 / (self.baud_rate * 16))
 
+    async def _update_parity(self) -> None:
+        """Check whether parity bit configuration was changed, and update the value."""
+        while (not self.parity_queue.empty()):
+            self.parity = self.parity_queue.get_nowait()
 
     async def run(self):
+        """Continously checks the UART data lane and reports the value read as:
+
+        `(dout, parity_error, stop_error)`
+
+        Outputs can be retrieved through the `self.get_output()` method.
+        """
         state = UartState.IDLE
         dout = 0
-        parity = False
+        parity_error = False
+        stop_error = False
 
         await self._update_baud_rate()
+        await self._update_parity()
         await Timer(self.clock_period_ps, "ps")
 
         while True:
-            rxd = bool(self.rxd.value)
+            rxd = bool(self.data_lane.value)
 
             match state:
                 case UartState.IDLE:
                     await self._update_baud_rate()
+                    await self._update_parity()
 
                     if (not rxd):
                         state = UartState.START
@@ -78,21 +145,34 @@ class UartRxMonitor:
                     else:
                         state = UartState.BITS
                     dout = 0
-                    parity = False
+                    parity_error = False
+                    stop_error = False
                     await Timer(self.clock_period_ps * 16, "ps")
+
                 case UartState.BITS:
                     for i in range(8):
-                        rxd = bool(self.rxd.value)
+                        rxd = bool(self.data_lane.value)
                         dout |= int(rxd) << i
                         await Timer(self.clock_period_ps * 16, "ps")
-                    state = UartState.PARITY
+                    if (self.parity == UartParity.NONE):
+                        state = UartState.STOP
+                    else:
+                        state = UartState.PARITY
+
                 case UartState.PARITY:
-                    parity = rxd
+                    if (self.parity == UartParity.EVEN):
+                        parity_error = is_odd_parity(dout)
+                    elif (self.parity == UartParity.ODD):
+                        parity_error = not is_odd_parity(dout)
+                    else:
+                        parity_error = True
                     state = UartState.STOP
                     await Timer(self.clock_period_ps * 16, "ps")
+
                 case UartState.STOP:
+                    stop_error = not rxd
+                    self.out_queue.put_nowait((dout, parity_error, stop_error))
                     state = UartState.IDLE
-                    self.out_queue.put_nowait((dout, parity))
                     await Timer(self.clock_period_ps * 8, "ps")
                 case _:
                     assert False

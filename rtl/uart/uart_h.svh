@@ -32,7 +32,7 @@ package uart_h;
     };
 
     typedef enum logic [3:0] {
-        ST_START  = 0,
+        ST_IDLE   = 0,
         ST_BIT0   = 1,
         ST_BIT1   = 2,
         ST_BIT2   = 3,
@@ -43,8 +43,14 @@ package uart_h;
         ST_BIT7   = 8,
         ST_PARITY = 9,
         ST_STOP   = 10,
-        ST_IDLE   = 11
+        ST_START  = 11
     } uart_st_t;
+
+    typedef enum logic [1:0] {
+        UART_PARITY_NONE = 0,
+        UART_PARITY_ODD = 1,
+        UART_PARITY_EVEN = 2
+    } uart_parity_t;
 
 endpackage : uart_h
 
