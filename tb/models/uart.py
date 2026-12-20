@@ -32,9 +32,45 @@ class UartParity(IntEnum):
     EVEN = 2,
 
 
+class UartBase:
+    def set_baud_rate(self, baud_rate: int):
+        """Set the baud rate of the UART protocol.
+
+        Baud rate changes will only take effect while in "IDLE" state, i.e.,
+        if there is an on-going transaction, it will be ended with the previous
+        baud rate.
+
+        If baud rate is zero, then this monitor will be halted.
+        """
+        self.baud_rate_queue.put_nowait(baud_rate)
 
 
-class UartMonitor:
+    def set_parity(self, parity: UartParity) -> None:
+        """Set the parity bit of the UART protocol.
+
+        Baud rate changes will only take effect while in "IDLE" state, i.e.,
+        if there is an on-going transaction, it will be ended with the previous
+        parity bit.
+        """
+        self.parity_queue.put_nowait(parity)
+
+    async def _update_baud_rate(self) -> None:
+        """Check whether a new baud rate was set,
+        and update the clock period to over-sample by x16."""
+        while (not self.baud_rate_queue.empty()):
+            self.baud_rate = self.baud_rate_queue.get_nowait()
+
+        while (self.baud_rate == 0):
+            self.baud_rate = await self.baud_rate_queue.get()
+
+        self.clock_period_ps = int(1e12 / (self.baud_rate * 16))
+
+    async def _update_parity(self) -> None:
+        """Check whether parity bit configuration was changed, and update the value."""
+        while (not self.parity_queue.empty()):
+            self.parity = self.parity_queue.get_nowait()
+
+class UartMonitor(UartBase):
     """The Uart monitor sees a UART txd or rxd lane and returns any
     valid data-frame transmitted through it.
 
@@ -70,27 +106,6 @@ class UartMonitor:
         if (autostart):
             cocotb.start_soon(self.run())
 
-    def set_baud_rate(self, baud_rate: int):
-        """Set the baud rate of the UART protocol.
-
-        Baud rate changes will only take effect while in "IDLE" state, i.e.,
-        if there is an on-going transaction, it will be ended with the previous
-        baud rate.
-
-        If baud rate is zero, then this monitor will be halted.
-        """
-        self.baud_rate_queue.put_nowait(baud_rate)
-
-
-    def set_parity(self, parity: UartParity) -> None:
-        """Set the parity bit of the UART protocol.
-
-        Baud rate changes will only take effect while in "IDLE" state, i.e.,
-        if there is an on-going transaction, it will be ended with the previous
-        parity bit.
-        """
-        self.parity_queue.put_nowait(parity)
-
     async def read(self) -> tuple[int, bool, bool]:
         """Return the last UART data that was received.
 
@@ -99,23 +114,6 @@ class UartMonitor:
         `(data, parity_error, stop_error)`
         """
         return await self.out_queue.get()
-
-
-    async def _update_baud_rate(self) -> None:
-        """Check whether a new baud rate was set,
-        and update the clock period to over-sample by x16."""
-        while (not self.baud_rate_queue.empty()):
-            self.baud_rate = self.baud_rate_queue.get_nowait()
-
-        while (self.baud_rate == 0):
-            self.baud_rate = await self.baud_rate_queue.get()
-
-        self.clock_period_ps = int(1e12 / (self.baud_rate * 16))
-
-    async def _update_parity(self) -> None:
-        """Check whether parity bit configuration was changed, and update the value."""
-        while (not self.parity_queue.empty()):
-            self.parity = self.parity_queue.get_nowait()
 
     async def run(self):
         """Continously checks the UART data lane and reports the value read as:
@@ -187,7 +185,7 @@ class UartMonitor:
 
 
 
-class UartDriver:
+class UartDriver(UartBase):
     """Simulate the existence of an UART in a rxd data lane.
 
     Data-frames sent through this driver have the following structure:
@@ -219,27 +217,6 @@ class UartDriver:
         if (autostart):
             cocotb.start_soon(self.run())
 
-    def set_baud_rate(self, baud_rate: int):
-        """Set the baud rate of the UART protocol.
-
-        Baud rate changes will only take effect while in "IDLE" state, i.e.,
-        if there is an on-going transaction, it will be ended with the previous
-        baud rate.
-
-        If baud rate is zero, then this monitor will be halted.
-        """
-        self.baud_rate_queue.put_nowait(baud_rate)
-
-
-    def set_parity(self, parity: UartParity) -> None:
-        """Set the parity bit of the UART protocol.
-
-        Baud rate changes will only take effect while in "IDLE" state, i.e.,
-        if there is an on-going transaction, it will be ended with the previous
-        parity bit.
-        """
-        self.parity_queue.put_nowait(parity)
-
     async def write(self, data:int, parity: UartParity | None = None,
         force_parity_error:bool = False, force_stop_error: bool = False) -> None:
         """Write new data through the UART.
@@ -257,20 +234,6 @@ class UartDriver:
             self.set_parity(parity)
         await self.din_queue.put((data, force_parity_error, force_stop_error))
 
-    async def _update_baud_rate(self) -> int:
-        while (not self.baud_rate_queue.empty()):
-            self.baud_rate = self.baud_rate_queue.get_nowait()
-
-        while (self.baud_rate == 0):
-            self.baud_rate = await self.baud_rate_queue.get()
-
-        self.clock_period_ps = int(1e12 / self.baud_rate)
-
-    async def _update_parity(self) -> None:
-        """Check whether parity bit configuration was changed, and update the value."""
-        while (not self.parity_queue.empty()):
-            self.parity = self.parity_queue.get_nowait()
-
     async def run(self):
         self.data_lane.value = True
 
@@ -283,12 +246,12 @@ class UartDriver:
 
             # Start
             self.data_lane.value = False
-            await Timer(self.clock_period_ps, "ps")
+            await Timer(self.clock_period_ps * 16, "ps")
 
             # Bit0 - Bit 7
             for i in range(8):
                 self.data_lane.value = bool(din & (1 << i))
-                await Timer(self.clock_period_ps, "ps")
+                await Timer(self.clock_period_ps * 16, "ps")
 
             # Parity
             if (self.parity != UartParity.NONE):
@@ -302,8 +265,8 @@ class UartDriver:
                     parity_bit = not parity_bit
 
                 self.data_lane.value = parity_bit
-                await Timer(self.clock_period_ps, "ps")
+                await Timer(self.clock_period_ps * 16, "ps")
 
             # Stop
             self.data_lane.value = not force_stop_error
-            await Timer(self.clock_period_ps, "ps")
+            await Timer(self.clock_period_ps * 16, "ps")
