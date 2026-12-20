@@ -15,6 +15,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
     GoldenRef
@@ -71,9 +72,6 @@ class LifoOut(OutputItem):
     def __str__(self):
         return f"Dout: {self.dout:#X}, num: {self.num}, empty: {self.empty}, full: {self.full}"
 
-
-LIFO = []
-LAST_LIFO_OUTPUT = 0
 
 class LifoGoldenRef(GoldenRef):
     def __init__(self):
@@ -147,6 +145,7 @@ class LifoBfm(Bfm):
                 self.dut.pop.value = 0
                 self.dut.push.value = 0
 
+    @bfm_monitor
     async def input_monitor(self):
         while True:
             await FallingEdge(self.dut.clk)
@@ -164,6 +163,7 @@ class LifoBfm(Bfm):
                 )
                 self.input_monitor_queue.put_nowait(item)
 
+    @bfm_monitor
     async def output_monitor(self):
         prev_full = 0
         prev_empty = 1

@@ -13,13 +13,14 @@ from cocotb.triggers import FallingEdge, First, RisingEdge, Timer
 from cotti_uvm import (
     Bfm,
     Coverage,
+    GoldenRef,
     InputItem,
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
-    GoldenRef,
 )
 
 ##? DATA_WIDTH=32 DATA_LANE_WIDTH=8 ADDR_WIDTH_WORDS=3
@@ -181,10 +182,9 @@ class RamBfm(Bfm):
             except QueueEmpty:
                 pass
 
-    async def input_monitor(self):
-        """Read port input monitor.
-
-        Write values are all set to zero, indicating that no write operation
+    @bfm_monitor
+    async def read_port_input_monitor(self):
+        """Write values are all set to zero, indicating that no write operation
         should be performed.
         """
         while True:
@@ -199,7 +199,8 @@ class RamBfm(Bfm):
             )
             self.input_monitor_queue.put_nowait(item)
 
-    async def input_monitor2(self):
+    @bfm_monitor
+    async def write_port_input_monitor(self):
         """Write port input monitor."""
         while True:
             await RisingEdge(self.dut.wclk)
@@ -217,7 +218,8 @@ class RamBfm(Bfm):
             )
             self.input_monitor_queue.put_nowait(item)
 
-    async def output_monitor(self):
+    @bfm_monitor
+    async def read_port_output_monitor(self):
         """Read port output monitor"""
         while True:
             await RisingEdge(self.dut.rclk)
@@ -226,7 +228,8 @@ class RamBfm(Bfm):
             rwdata = int(self.dut.rwdata.value)
             self.output_monitor_queue.put_nowait(RamOut(rdata=rdata, wdata=rwdata))
 
-    async def output_monitor2(self):
+    @bfm_monitor
+    async def write_port_output_monitor(self):
         """Write port output monitor"""
         while True:
             await RisingEdge(self.dut.wclk)

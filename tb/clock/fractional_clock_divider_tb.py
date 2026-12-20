@@ -19,6 +19,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
 )
@@ -203,6 +204,7 @@ class ClockBfm(Bfm):
             except QueueEmpty:
                 continue
 
+    @bfm_monitor
     async def input_monitor(self):
         """Since this is a time-sensitive application, sample the input on
         rising and falling edge. Include the clock polarity to know when
@@ -226,6 +228,7 @@ class ClockBfm(Bfm):
             )
             self.input_monitor_queue.put_nowait(item)
 
+    @bfm_monitor
     async def output_monitor(self):
         """Read the clock output every clock cycle."""
         while True:

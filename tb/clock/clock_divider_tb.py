@@ -17,6 +17,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
 )
@@ -132,6 +133,7 @@ class CLockBfm(Bfm):
             except QueueEmpty:
                 continue
 
+    @bfm_monitor
     async def input_monitor(self):
         """Since this is a time-sensitive application, sample the input on
         rising and falling edge. Include the clock polarity to know when
@@ -146,6 +148,7 @@ class CLockBfm(Bfm):
             item = ClockDividerItem(rstN=rstN, div=div, invert_polarity=invert_polarity, clk_f=clk_f)
             self.input_monitor_queue.put_nowait(item)
 
+    @bfm_monitor
     async def output_monitor(self):
         """Read the clock output every clock cycle."""
         while True:

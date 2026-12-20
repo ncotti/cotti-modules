@@ -17,6 +17,7 @@ from cotti_uvm import (
     OutputItem,
     Sequence,
     Tester,
+    bfm_monitor,
     config_db_get,
     config_db_set,
 )
@@ -213,7 +214,8 @@ class FifoBfm(Bfm):
                 if self.dut.rclk.value == 0:
                     self.dut.rpop.value = 0
 
-    async def input_monitor(self):
+    @bfm_monitor
+    async def read_port_input_monitor(self):
         """Read port."""
         while True:
             await RisingEdge(self.dut.rclk)
@@ -224,7 +226,8 @@ class FifoBfm(Bfm):
             item = FifoItem(read_op=True, rstN=rstN, rpop=rpop)
             self.input_monitor_queue.put_nowait(item)
 
-    async def input_monitor2(self):
+    @bfm_monitor
+    async def write_port_input_monitor(self):
         """Write port."""
         while True:
             await RisingEdge(self.dut.wclk)
@@ -236,7 +239,8 @@ class FifoBfm(Bfm):
             item = FifoItem(read_op=False, rstN=rstN, wpush=wpush, wdin=wdin)
             self.input_monitor_queue.put_nowait(item)
 
-    async def output_monitor(self):
+    @bfm_monitor
+    async def read_port_output_monitor(self):
         """Read port."""
         while True:
             await RisingEdge(self.dut.rclk)
@@ -257,7 +261,8 @@ class FifoBfm(Bfm):
             )
             self.output_monitor_queue.put_nowait(out)
 
-    async def output_monitor2(self):
+    @bfm_monitor
+    async def write_port_output_monitor(self):
         """Write port."""
         while True:
             await RisingEdge(self.dut.wclk)

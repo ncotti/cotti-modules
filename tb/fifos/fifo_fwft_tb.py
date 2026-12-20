@@ -1,14 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026  Nicolas Gabriel Cotti
 
+import random
 from enum import Enum
 
 import pyuvm
-from cotti_uvm import InputItem, OutputItem, config_db_get, config_db_set, Bfm, Coverage, Sequence, Tester, GoldenRef
 from cocotb.clock import Clock
-from cocotb.triggers import FallingEdge
 from cocotb.queue import QueueEmpty
-import random
+from cocotb.triggers import FallingEdge
+from cotti_uvm import (
+    Bfm,
+    Coverage,
+    GoldenRef,
+    InputItem,
+    OutputItem,
+    Sequence,
+    Tester,
+    bfm_monitor,
+    config_db_get,
+    config_db_set,
+)
 
 ##? DATA_WIDTH=32 SIZE_WORDS=8
 ##? DATA_WIDTH=16 SIZE_WORDS=5
@@ -148,6 +159,7 @@ class FifoBfm(Bfm):
                 self.dut.pop.value = 0
                 self.dut.push.value = 0
 
+    @bfm_monitor
     async def input_monitor(self):
         while True:
             await FallingEdge(self.dut.clk)
@@ -165,6 +177,7 @@ class FifoBfm(Bfm):
                 )
                 self.input_monitor_queue.put_nowait(item)
 
+    @bfm_monitor
     async def output_monitor(self):
         prev_full = 0
         prev_empty = 1
