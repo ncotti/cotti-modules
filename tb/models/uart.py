@@ -33,6 +33,30 @@ class UartParity(IntEnum):
 
 
 class UartBase:
+    def __init__(self, data_lane: LogicObject, baud_rate: int = 0,
+        parity: UartParity = UartParity.NONE, autostart: bool = True):
+        """Connect the UART data lane to the monitor.
+
+        * `data_lane`: txd or rxd UART data line.
+        * `baud_rate`: Initial baud rate. It can be set at any time with
+        `self.set_baud_rate()`.
+        * `parity`: Parity bit (None, odd, even). It can be set at any time with
+        `self.set_parity()`.
+        * `autostart`: Whether to launch the `self.run()` in the background or not.
+        """
+        self.data_lane = data_lane
+        self.parity_queue = Queue()
+        self.baud_rate_queue = Queue()
+        self.data_queue = Queue(1)
+
+        self.baud_rate = baud_rate
+        self.parity = parity
+        self.clock_period_ps = 0
+
+        if (autostart):
+            cocotb.start_soon(self.run())
+
+
     def set_baud_rate(self, baud_rate: int):
         """Set the baud rate of the UART protocol.
 
@@ -83,29 +107,6 @@ class UartMonitor(UartBase):
     An error is reported if the stop bit is not one.
     """
 
-    def __init__(self, txd_rxd: LogicObject, baud_rate: int = 0,
-        parity: UartParity = UartParity.NONE, autostart: bool = True):
-        """Connect the UART data lane to the monitor.
-
-        * `txd_rxd`: txd or rxd UART data line.
-        * `baud_rate`: Initial baud rate. It can be set at any time with
-        `self.set_baud_rate()`.
-        * `parity`: Parity bit (None, odd, even). It can be set at any time with
-        `self.set_parity()`.
-        * `autostart`: Whether to launch the `self.run()` in the background or not.
-        """
-        self.parity_queue = Queue()
-        self.baud_rate_queue = Queue()
-        self.out_queue = Queue()
-
-        self.data_lane = txd_rxd
-        self.baud_rate = baud_rate
-        self.parity = parity
-        self.clock_period_ps = 0
-
-        if (autostart):
-            cocotb.start_soon(self.run())
-
     async def read(self) -> tuple[int, bool, bool]:
         """Return the last UART data that was received.
 
@@ -113,7 +114,7 @@ class UartMonitor(UartBase):
 
         `(data, parity_error, stop_error)`
         """
-        return await self.out_queue.get()
+        return await self.data_queue.get()
 
     async def run(self):
         """Continously checks the UART data lane and reports the value read as:
@@ -177,7 +178,7 @@ class UartMonitor(UartBase):
 
                 case UartState.STOP:
                     stop_error = not rxd
-                    self.out_queue.put_nowait((dout, parity_error, stop_error))
+                    self.data_queue.put_nowait((dout, parity_error, stop_error))
                     state = UartState.IDLE
                     await Timer(self.clock_period_ps * 8, "ps")
                 case _:
@@ -195,28 +196,6 @@ class UartDriver(UartBase):
 
     Start bit, 8 data bits, optional parity bit, and stop bit.
     """
-    def __init__(self, data_lane: LogicObject, parity: UartParity = UartParity.NONE,
-        baud_rate: int = 0, autostart:bool = True):
-        """Connect the data lane to the driver.
-
-        * `data_lane`: Signal (rxd or txd) that will be excited by this driver.
-        * `parity`: Initial parity value.
-        * `baud_rate`: Initial baud rate.
-        * `autostart`: If True, then the driver will be queued to start.
-
-        """
-        self.parity_queue = Queue()
-        self.baud_rate_queue = Queue()
-        self.din_queue = Queue(1)
-
-        self.data_lane = data_lane
-        self.baud_rate = baud_rate
-        self.parity = parity
-        self.clock_period_ps = 0
-
-        if (autostart):
-            cocotb.start_soon(self.run())
-
     async def write(self, data:int, parity: UartParity | None = None,
         force_parity_error:bool = False, force_stop_error: bool = False) -> None:
         """Write new data through the UART.
@@ -232,14 +211,14 @@ class UartDriver(UartBase):
         """
         if (parity is not None):
             self.set_parity(parity)
-        await self.din_queue.put((data, force_parity_error, force_stop_error))
+        await self.data_queue.put((data, force_parity_error, force_stop_error))
 
     async def run(self):
         self.data_lane.value = True
 
         while True:
             self.data_lane.value = True
-            (din, force_parity_error, force_stop_error) = await self.din_queue.get()
+            (din, force_parity_error, force_stop_error) = await self.data_queue.get()
 
             await self._update_baud_rate()
             await self._update_parity()
