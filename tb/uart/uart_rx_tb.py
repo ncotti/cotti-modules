@@ -17,8 +17,7 @@ from cotti_uvm import (
     Tester,
 )
 
-from tb.drivers.uart_driver import UartDriver
-from tb.monitors.uart_monitor import UartMonitor, UartParity
+from tb.models.uart import UartDriver, UartMonitor, UartParity
 
 
 class UartRxItem(InputItem):
