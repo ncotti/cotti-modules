@@ -105,7 +105,7 @@ class UartRxBfm(Bfm):
         self.dut.rstN.value = 1
 
     async def input_driver(self):
-        uart_driver = UartDriver(data_lane=self.dut.rxd, parity_signal=self.dut.parity,
+        uart_driver = UartDriver(data_lane=self.dut.rxd,
             baud_rate=self.baud_rate, autostart=True)
 
         self.dut.enable.value = 1
@@ -120,7 +120,7 @@ class UartRxBfm(Bfm):
 
             self.uart_monitor.set_parity(item.parity)
 
-            await uart_driver.set_din(din=item.din, parity=item.parity,
+            await uart_driver.write(data=item.din, parity=item.parity,
                 force_parity_error=item.force_parity_error, force_stop_error=item.force_stop_error)
 
 
@@ -132,7 +132,7 @@ class UartRxBfm(Bfm):
 
         id = 1
         while True:
-            (dout, parity_error, stop_error) = await self.uart_monitor.get_output()
+            (dout, parity_error, stop_error) = await self.uart_monitor.read()
 
             rstN = bool(self.dut.rstN.value)
             item = UartRxItem(din=dout, rstN=rstN, item_id=id,
