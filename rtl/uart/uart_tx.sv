@@ -5,7 +5,7 @@
 
 
 module uart_tx
-import uart_h::*;
+    import uart_h::*;
 (
     input logic clk,
     input logic rstN,

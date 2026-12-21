@@ -4,7 +4,7 @@
 `include "uart_h.svh"
 
 module uart_rx
-import uart_h::*;
+    import uart_h::*;
 (
     input logic clk,
     input logic rstN,
@@ -115,23 +115,23 @@ import uart_h::*;
 
     always_ff @(posedge clk) begin
         if (!rstN) begin
-            dout_reg <= '0;
+            dout_reg   <= '0;
             rxd_parity <= 1'b0;
         end else begin
             rxd_parity <= rxd_parity;
             case (st)
-                ST_START: dout_reg <= '0;
-                ST_BIT0:  dout_reg[0] <= rxd_avg;
-                ST_BIT1:  dout_reg[1] <= rxd_avg;
-                ST_BIT2:  dout_reg[2] <= rxd_avg;
-                ST_BIT3:  dout_reg[3] <= rxd_avg;
-                ST_BIT4:  dout_reg[4] <= rxd_avg;
-                ST_BIT5:  dout_reg[5] <= rxd_avg;
-                ST_BIT6:  dout_reg[6] <= rxd_avg;
-                ST_BIT7:  dout_reg[7] <= rxd_avg;
+                ST_START:  dout_reg <= '0;
+                ST_BIT0:   dout_reg[0] <= rxd_avg;
+                ST_BIT1:   dout_reg[1] <= rxd_avg;
+                ST_BIT2:   dout_reg[2] <= rxd_avg;
+                ST_BIT3:   dout_reg[3] <= rxd_avg;
+                ST_BIT4:   dout_reg[4] <= rxd_avg;
+                ST_BIT5:   dout_reg[5] <= rxd_avg;
+                ST_BIT6:   dout_reg[6] <= rxd_avg;
+                ST_BIT7:   dout_reg[7] <= rxd_avg;
                 ST_PARITY: rxd_parity <= rxd_avg;
-                default:  begin
-                    dout_reg <= dout_reg;
+                default: begin
+                    dout_reg   <= dout_reg;
                     rxd_parity <= rxd_parity;
                 end
             endcase
@@ -201,10 +201,10 @@ import uart_h::*;
             ST_STOP: begin
                 if (clock_counter == '1) begin
                     case (parity_reg)
-                        UART_PARITY_EVEN: parity_error =
-                            (parity_bit & ~rxd_parity) | (~parity_bit & rxd_parity);
-                        UART_PARITY_ODD: parity_error =
-                            (parity_bit & rxd_parity) | (~parity_bit & ~rxd_parity);
+                        UART_PARITY_EVEN:
+                        parity_error = (parity_bit & ~rxd_parity) | (~parity_bit & rxd_parity);
+                        UART_PARITY_ODD:
+                        parity_error = (parity_bit & rxd_parity) | (~parity_bit & ~rxd_parity);
                         default: parity_error = 1'b0;
                     endcase
                     stop_error = ~rxd_avg;

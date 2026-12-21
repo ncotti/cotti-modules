@@ -25,16 +25,17 @@ from tb.models.uart_model import UartMonitor, UartParity
 
 
 class UartTxItem(InputItem):
-    def __init__(self, item_id:int = 0, data: int = 0, parity: UartParity = UartParity.NONE):
+    def __init__(self, item_id: int = 0, data: int = 0, parity: UartParity = UartParity.NONE):
         super().__init__(item_id=item_id)
         self.data = data
         self.parity = parity
 
     def __eq__(self, other) -> bool:
-        return ((self.data == other.data) and (self.parity == other.parity))
+        return (self.data == other.data) and (self.parity == other.parity)
 
     def __str__(self) -> str:
-        return (f"T: {self.timestamp_ns}; ID: {self.id}, data: {self.data}, parity: {self.parity}")
+        return f"T: {self.timestamp_ns}; ID: {self.id}, data: {self.data}, parity: {self.parity}"
+
 
 class RegInput(InputItem):
     def __init__(
@@ -43,7 +44,7 @@ class RegInput(InputItem):
         rstN: bool = True,
         reg_addr: int = 0,
         reg_din: int = 0,
-        we: bool = False
+        we: bool = False,
     ):
         super().__init__(item_id=item_id)
         self.rstN = rstN
@@ -60,11 +61,14 @@ class RegInput(InputItem):
         )
 
     def __str__(self):
-        return (f"T: {self.timestamp_ns}ns; ID: {self.id}; "
-            f"reg_addr: {self.reg_addr:#X}; we: {self.we}; reg_din: {self.reg_din}")
+        return (
+            f"T: {self.timestamp_ns}ns; ID: {self.id}; "
+            f"reg_addr: {self.reg_addr:#X}; we: {self.we}; reg_din: {self.reg_din}"
+        )
+
 
 class RegOut(OutputItem):
-    def __init__(self, item_id: int = 0, reg_dout:int = 0):
+    def __init__(self, item_id: int = 0, reg_dout: int = 0):
         super().__init__(item_id=item_id)
         self.reg_dout = reg_dout
 
@@ -74,15 +78,19 @@ class RegOut(OutputItem):
     def __str__(self):
         return f"T: {self.timestamp_ns}; id: {self.id}, reg_dout: {self.reg_dout}"
 
-REGS = RegisterFile(registers=[
-    (0x0000, "VERSION", RoRegister(default=0xabc)),
-    (0x0004, "DATA", WoRegister(default=0)),
-    (0x0008, "STATUS", RwRegister(default=0)),
-    (0x000C, "FLAG", RwRegister(default=0)),
-    (0x0010, "INTEGER_DIV", RwRegister(default=0)),
-    (0x0014, "FRACTIONAL_NUM_DIV", RwRegister(default=0)),
-    (0x0018, "FRACTIONAL_DEN_DIV", RwRegister(default=0)),
-])
+
+REGS = RegisterFile(
+    registers=[
+        (0x0000, "VERSION", RoRegister(default=0xABC)),
+        (0x0004, "DATA", WoRegister(default=0)),
+        (0x0008, "STATUS", RwRegister(default=0)),
+        (0x000C, "FLAG", RwRegister(default=0)),
+        (0x0010, "INTEGER_DIV", RwRegister(default=0)),
+        (0x0014, "FRACTIONAL_NUM_DIV", RwRegister(default=0)),
+        (0x0018, "FRACTIONAL_DEN_DIV", RwRegister(default=0)),
+    ]
+)
+
 
 class UartBfm(Bfm):
     def on_start(self):
@@ -92,10 +100,12 @@ class UartBfm(Bfm):
         self.fractional_den_div = REGS.read("FRACTIONAL_DEN_DIV")
         Clock(cocotb.top.clk, self.clk_ns, "ns").start()
 
-        self.uart_monitor = UartMonitor(self.dut.txd, baud_rate=0, parity=UartParity.NONE, autostart=False)
+        self.uart_monitor = UartMonitor(
+            self.dut.txd, baud_rate=0, parity=UartParity.NONE, autostart=False
+        )
 
     def calculate_baud_rate(self) -> int:
-        if (self.fractional_den_div == 0):
+        if self.fractional_den_div == 0:
             return 0
 
         div = self.integer_div + self.fractional_num_div / self.fractional_den_div
@@ -142,7 +152,6 @@ class UartBfm(Bfm):
             self.input_monitor_queue.put_nowait(item)
             item_id += 1
 
-
     @bfm_monitor
     async def register_output_monitor(self):
         item_id = 1
@@ -162,11 +171,11 @@ class UartBfm(Bfm):
             we = bool(self.dut.we.value)
             reg_addr = int(self.dut.reg_addr.value)
 
-            if (we and reg_addr == REGS.address("DATA")):
-               reg_din = int(self.dut.reg_din.value)
-               item = UartTxItem(item_id=item_id, data=reg_din, parity=UartParity.NONE)
-               self.input_monitor_queue.put_nowait(item)
-               item_id += 1
+            if we and reg_addr == REGS.address("DATA"):
+                reg_din = int(self.dut.reg_din.value)
+                item = UartTxItem(item_id=item_id, data=reg_din, parity=UartParity.NONE)
+                self.input_monitor_queue.put_nowait(item)
+                item_id += 1
 
     @bfm_monitor
     async def uart_tx_output_monitor(self):
@@ -187,14 +196,14 @@ class UartBfm(Bfm):
             await RisingEdge(self.dut.clk)
             we = bool(self.dut.we.value)
             reg_addr = int(self.dut.reg_addr.value)
-            if (we):
+            if we:
                 reg_din = int(self.dut.reg_din.value)
 
-                if (reg_addr == REGS.address("INTEGER_DIV")):
+                if reg_addr == REGS.address("INTEGER_DIV"):
                     self.integer_div = reg_din
-                elif (reg_addr == REGS.address("FRACTIONAL_NUM_DIV")):
+                elif reg_addr == REGS.address("FRACTIONAL_NUM_DIV"):
                     self.fractional_num_div = reg_din
-                elif (reg_addr == REGS.address("FRACTIONAL_DEN_DIV")):
+                elif reg_addr == REGS.address("FRACTIONAL_DEN_DIV"):
                     self.fractional_den_div = reg_din
                 else:
                     continue
@@ -224,25 +233,24 @@ class UartBfm(Bfm):
     #             self.uart_monitor.set_baud_rate(baud_rate)
 
 
-
 class UartGoldenRef(GoldenRef):
     def __init__(self):
         self.reg_dout = 0
 
     def run(self, items: RegInput | UartTxItem) -> RegOut | UartTxItem:
 
-        if (not isinstance(items, list)):
+        if not isinstance(items, list):
             items = [items]
 
         out = []
         for item in items:
-            if (isinstance(item, RegInput)):
-                if (not item.rstN):
+            if isinstance(item, RegInput):
+                if not item.rstN:
                     self.reg_dout = 0
                     REGS.reset_all()
                     out.append(RegOut(reg_dout=0))
 
-                if (item.we):
+                if item.we:
                     REGS.write(item.reg_addr, item.reg_din)
 
                 self.reg_dout = REGS.read(item.reg_addr)
@@ -250,7 +258,7 @@ class UartGoldenRef(GoldenRef):
 
             else:
                 out.append(item)
-                #out.append(UartTxItem(data=item.data, parity=item.parity))
+                # out.append(UartTxItem(data=item.data, parity=item.parity))
 
         return out
 
@@ -261,7 +269,7 @@ class RandomSeq(Sequence):
 
         # Read all registers default values:
         for addr in REGS.addresses():
-            value = random.randint(0, 2**32-1)
+            value = random.randint(0, 2**32 - 1)
             item = RegInput(reg_addr=addr, reg_din=value, we=False)
             out.append(item)
 
@@ -276,7 +284,6 @@ class RandomSeq(Sequence):
         #     value = random.randint(0, 2**32-1)
         #     item = UartItem(reg_addr=addr, reg_din=value, we=False)
         #     out.append(item)
-
 
         # Set UART divider
         # INT = 4

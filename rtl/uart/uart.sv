@@ -144,14 +144,14 @@ module uart #(
     );
 
     uart_tx uart_tx_i (
-        .clk  (clk_uart_x16),
-        .rstN (rstN),
-        .din  (tx_uart_din),
+        .clk(clk_uart_x16),
+        .rstN(rstN),
+        .din(tx_uart_din),
         .parity(UART_PARITY_NONE),
         .enable(1'b1),
         .valid(uart_tx_valid),
         .ready(uart_tx_ready),
-        .txd  (txd)
+        .txd(txd)
     );
 
     // TBD: status control

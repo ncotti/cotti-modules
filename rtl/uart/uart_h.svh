@@ -48,7 +48,7 @@ package uart_h;
 
     typedef enum logic [1:0] {
         UART_PARITY_NONE = 0,
-        UART_PARITY_ODD = 1,
+        UART_PARITY_ODD  = 1,
         UART_PARITY_EVEN = 2
     } uart_parity_t;
 
