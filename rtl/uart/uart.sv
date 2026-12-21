@@ -86,9 +86,9 @@ module uart #(
                 div_den <= regs.UART_FRACTIONAL_DEN_DIV[15:0];
                 div_num <= regs.UART_FRACTIONAL_NUM_DIV[15:0];
             end else begin
-                div_int <= '0;
-                div_den <= '0;
-                div_num <= '0;
+                div_int <= div_int;
+                div_den <= div_den;
+                div_num <= div_num;
             end
         end
     end
@@ -147,6 +147,8 @@ module uart #(
         .clk  (clk_uart_x16),
         .rstN (rstN),
         .din  (tx_uart_din),
+        .parity(UART_PARITY_NONE),
+        .enable(1'b1),
         .valid(uart_tx_valid),
         .ready(uart_tx_ready),
         .txd  (txd)

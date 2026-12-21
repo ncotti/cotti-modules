@@ -52,10 +52,16 @@ class UartBase:
         self.baud_rate = baud_rate
         self.parity = parity
         self.clock_period_ps = 0
+        self.started = False
 
         if (autostart):
-            cocotb.start_soon(self.run())
+            self.start()
 
+    def start(self):
+        """Start the monitor's task."""
+        if (not self.started):
+            self.started = True
+            cocotb.start_soon(self.run())
 
     def set_baud_rate(self, baud_rate: int):
         """Set the baud rate of the UART protocol.
@@ -112,7 +118,7 @@ class UartMonitor(UartBase):
 
         Output has the following structure:
 
-        `(data, parity_error, stop_error)`
+        `(data, expected_parity, parity_error, stop_error)`
         """
         return await self.data_queue.get()
 

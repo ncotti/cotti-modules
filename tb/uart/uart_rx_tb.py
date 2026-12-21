@@ -110,7 +110,7 @@ class UartRxBfm(Bfm):
 
     @bfm_monitor
     async def input_monitor(self):
-        cocotb.start_soon(self.uart_monitor.run())
+        self.uart_monitor.start()
 
         id = 1
         while True:

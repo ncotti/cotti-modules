@@ -66,10 +66,12 @@ class RegisterFile:
         """
         self.regs = {}
         self.addr_list = []
+        self.name_to_addr = {}
 
         for addr, name, reg in registers:
             self.regs[addr] = reg
             self.regs[name] = reg
+            self.name_to_addr[name] = addr
             self.addr_list.append(addr)
 
     def read(self, addr: int | str) -> int:
@@ -85,6 +87,13 @@ class RegisterFile:
             raise KeyError(f"Write to unmapped register address {addr:#X}")
 
         self.regs[addr].write(value)
+
+    def address(self, name: str) -> int:
+        """Get the address of a register by its name."""
+        if name not in self.name_to_addr:
+            raise KeyError(f"Unknown register name: {name}")
+
+        return self.name_to_addr[name]
 
     def reset(self, addr: int | str) -> None:
         """Reset a register to its default value."""
